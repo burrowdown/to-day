@@ -1,0 +1,12 @@
+node_modules
+dist
+.vercel
+*.tsbuildinfo
+
+# vercel env pull writes secrets here
+.env
+.env.*
+!.env.example
+
+.DS_Store
+*.local

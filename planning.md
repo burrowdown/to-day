@@ -29,8 +29,8 @@ The constraint is: hosted, permanently free, near-zero traffic, and it must not 
 | --- | --- | --- |
 | **Neon** (serverless Postgres) | 0.5 GB storage, 100 CU-hours/project/month, permanent | Scales to zero after 5 min idle, wakes on connect (~sub-second). Has an HTTP driver, so it works from serverless functions without connection-pool problems. |
 | **Supabase** (Postgres + auth) | 500 MB, 50k MAU, unlimited API requests | Paused after 7 days of no DB activity, restorable for a year. A daily-use app never idles that long, but a two-week vacation means a ~30s wake-up. |
-| **MongoDB Atlas M0** | 512 MB, always free, no auto-pause | Fine, but the data here is relational and tiny, so document storage buys nothing. |
-| **Cloudflare D1** (SQLite) | 5 GB, 5M reads/day | Great limits, but Workers run a non-Node runtime, so no Express. |
+| **MongoDB Atlas M0** | 512 MB, free, pauses after ~30 days idle | Fine, but the data here is relational and tiny, so document storage buys nothing. |
+| **Cloudflare D1** (SQLite) | 5 GB and 5M reads/day per account, 500 MB per database | Great limits. Workers *can* run Express now via `nodejs_compat` and `httpServerHandler`, so the old "non-Node runtime" objection is stale — but D1 is SQLite with a different operational model, and Postgres is the better fit. |
 
 Places **not** to put things:
 
@@ -44,7 +44,7 @@ Places **not** to put things:
 
 Reasoning:
 
-- Postgres, not Mongo. Tasks reference a parent task and completions reference tasks; that's relational, and `nextDue` queries are easier in SQL.
+- Postgres, not Mongo. Completions reference tasks; that's relational, and `nextDue` queries are easier in SQL.
 - Neon over Supabase. Both idle down, but differently in a way that matters: Neon suspends compute after 5 minutes and resumes automatically on the next connection in well under a second, whereas Supabase *pauses the project* after 7 days and needs a manual restore taking ~30 seconds. Neon's is a pause you never notice; Supabase's is one you have to go fix. And I'm writing my own auth anyway, so Supabase's real advantage — built-in GitHub OAuth — goes unused.
 - Vercel Hobby is free forever for personal projects, has no spin-down for static assets, and serverless cold starts are a few hundred milliseconds rather than Render's 30+ seconds. It also gives somewhere safe to keep the GitHub OAuth client secret, which a pure Vite SPA cannot do.
 - Everything lives in one repo and one deploy.
@@ -106,7 +106,7 @@ Required, and **rule order is load-bearing**. Vercel resolves URLs as filesystem
     { "source": "/api/(.*)", "destination": "/api/index" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }
   ],
-  "regions": ["sfo1"]
+  "regions": ["pdx1"]
 }
 ```
 
@@ -115,18 +115,22 @@ Must be committed at the repo root. If it ends up gitignored the rewrites silent
 ### Express constraints
 
 - Export the app as a default export. **No `app.listen()`** — Vercel owns the server lifecycle.
-- **A terminal error-handling middleware is mandatory, not hygiene.** Express catches thrown errors and renders its own 500, which prevents Vercel from detecting the failure and recycling the instance — leaving a function in a bad state serving later requests. The handler logs and returns JSON itself.
-- Use Neon's HTTP driver rather than a TCP pool. Serverless instances can't share a connection pool, and the HTTP driver sidesteps connection exhaustion entirely.
+- **A terminal error-handling middleware, and pin Express 5.** Vercel's own Express guidance is that letting Express render its default 500 page hides the failure from the platform; independent of whether that's the real mechanism, this app wants JSON errors and its own logging rather than an HTML error page, so the handler earns its place either way. The concrete trap is the version: **Express 4 does not forward rejected promises to error middleware and Express 5 does.** On 4, every `async` handler needs a `try/catch` or a wrapper, and a forgotten one is a request that hangs until timeout.
+- Use Neon's HTTP driver rather than a TCP pool. Serverless instances can't share a connection pool, and the HTTP driver sidesteps connection exhaustion entirely. Note that it **has no transaction support** — `db.transaction()` throws at runtime. Nothing in v1 needs one, since every write is a single statement, but `db.batch()` is the escape hatch if that changes.
 
 ### Region pinning
 
-**Put the function and the database in the same region.** Vercel Hobby defaults to `iad1` in Virginia; a west-coast Neon instance would then mean every query crosses the country and back, roughly 60–80ms each, several times per page load. `sfo1` plus a matching Neon region makes it a couple of milliseconds. Hobby allows one region — the cost here is only in forgetting to choose.
+**Put the function and the database in the same region — and check that the pairing actually exists.** Vercel Hobby defaults to `iad1` in Virginia; a west-coast Neon instance would then mean every query crosses the country and back, roughly 60–80ms each, several times per page load.
+
+The obvious choice, `sfo1`, is **wrong**: Neon has no Northern California region. Its US West option is `aws-us-west-2` in Oregon, so `sfo1` would still be a cross-state hop. Use **`pdx1`** (Portland) paired with **`aws-us-west-2`** — same region, single-digit milliseconds.
+
+Being on the west coast at all is the part that matters; the difference between Portland and San Francisco is small. But picking a Vercel region with no Neon counterpart means paying the latency the section exists to avoid, which is the worst of both.
 
 ### Cold starts, honestly
 
 Neon suspends compute after 5 minutes idle and Vercel functions go cold too, so the first open of the morning pays both wake-ups — realistically a second or two before the list renders. Every subsequent open that day is warm and fast.
 
-This is worth stating plainly because "opens fast on my phone" is the entire point of the app, and because it's the same category of problem that disqualified Render above. The difference is one of degree that actually matters: a second or two once a day is a pause, where Render's 30–60 seconds is an app you stop using. If the morning open ever becomes annoying, the fix is a cron ping to keep things warm — not a rewrite.
+This is worth stating plainly because "opens fast on my phone" is the entire point of the app, and because it's the same category of problem that disqualified Render above. The difference is one of degree that actually matters: a second or two once a day is a pause, where Render's 30–60 seconds is an app you stop using. If the morning open ever becomes annoying, note that **Vercel's Hobby plan caps cron jobs at once per day** with up to an hour of scheduling jitter, so a keep-warm ping has to come from an external scheduler rather than `vercel.json`. Not a rewrite either way.
 
 ### Domain
 
@@ -142,7 +146,7 @@ Every branch push gets a fresh randomized URL, but a GitHub OAuth App accepts ex
 
 ### Local development
 
-Not `vercel dev` — it's slow and mishandles these rewrites locally, with the SPA fallback tending to eat `/api` requests. Instead keep the Express app importable on its own and add a small dev entry point that calls `app.listen(3001)`, with Vite proxying `/api` to it. Real HMR on the frontend, and a normal Node process to attach a debugger to. Secrets come down with `vercel env pull .env.local` — which puts production credentials on disk, so confirm `.env*.local` is gitignored before running it the first time.
+Not `vercel dev` — it's slow and mishandles these rewrites locally, with the SPA fallback tending to eat `/api` requests. Instead keep the Express app importable on its own and add a small dev entry point that calls `app.listen(3001)`, with Vite proxying `/api` to it. Real HMR on the frontend, and a normal Node process to attach a debugger to. Secrets come down with `vercel env pull .env.local`, which defaults to the **Development** environment — so the variables have to be set for Development in project settings or the file comes down empty and local dev fails with blank credentials and no obvious cause. Production values need `--environment=production`, and that's the invocation to be careful with: confirm `.env*.local` is gitignored before running it.
 
 This is also why the Express app is defined in a module that merely gets re-exported by `api/index.ts`: production and local dev both import the same app, and neither owns it.
 
@@ -175,8 +179,9 @@ type Task = {
   title: string;
   category: Category;
   frequency: Frequency;                        // jsonb column
-  parentId: string | null;
-  startDate: string;                           // baseline for the due rule; defaults to creation date
+  startDate: string;                           // baseline for the due rule; defaults to the LOGICAL date of
+                                               // creation — not `new Date()`, which on a UTC host rolls over
+                                               // at 5pm Pacific and hides the task for its first cycle
   deferredUntil: string | null;
   archivedAt: string | null;
   sortOrder: number;
@@ -194,7 +199,7 @@ type Completion = {
 
 **Two frequency values that must be rejected or clamped rather than stored naively.** An empty `weekly.days` array produces no occurrences ever, so the task is never due and never reaches today's list — it exists, but can only be found and fixed on the Manage screen. zod enforces at least one day. And an `annually` task on Feb 29 would otherwise fire once every four years, so it clamps to Feb 28 in common years, the same rule monthly already uses.
 
-**`completions` needs a unique constraint on `(taskId, completedOn)`.** Without it a double-tap, a retry, or the parent/child cascade racing itself writes two rows for the same day. The constraint makes completion idempotent at the database level rather than relying on the client behaving.
+**`completions` needs a unique constraint on `(taskId, completedOn)`.** Without it a double-tap or a retry writes two rows for the same day. The constraint makes completion idempotent at the database level rather than relying on the client behaving.
 
 Access is through **Drizzle** — typed schema, generated migrations, and queries that still read like SQL. It's the layer touched most often, so it's worth the schema being the single source of truth for both the migrations and the TypeScript types.
 
@@ -210,23 +215,15 @@ A separate row per completion costs nothing at this scale and makes streaks, his
 
 One required category per task. The All tab is just the unfiltered list.
 
-### Parent / child semantics
+### Subtasks — cut from v1
 
-One level of nesting only. A parent is a real task that happens to have children.
+Every task is standalone. There is no nesting.
 
-- **The parent owns the schedule.** Children have no frequency of their own; they're due whenever the parent is. This avoids a pile of edge cases about a child being due on a day its parent isn't.
-- Checking every child auto-checks the parent.
-- Checking the parent checks all its children, writing a completion row for each. **This has to be an upsert** — some children may already be checked, and the unique constraint on `(taskId, completedOn)` would otherwise make the cascade fail outright. `ON CONFLICT DO NOTHING` is the whole fix, but only if it's there from the start.
-- Unchecking the parent unchecks all children. Unchecking any child unchecks the parent.
+This was designed in detail and then cut, which is worth recording so it isn't relitigated from scratch. Two independent reviews of this document landed on the same conclusion: parent/child was the single largest source of complexity in the plan and the weakest-justified. It generated one-level enforcement in both directions, an archive cascade, a defer cascade, category inheritance, upsert-and-batch semantics for atomic writes, a "which task's completion history governs a child" rule that's easy to get silently wrong, hierarchical ordering that a flat sort can't express, a permanently-ignored `frequency` column, and around fifteen test cases. Most of the genuine bugs found in review were downstream of it.
 
-Children inherit the parent's category, so a group can't be split across tabs.
+Against that: "Morning routine — teeth, vitamins, stretch" is three tasks, or one task with a longer title. Neither is bad.
 
-Rules the API has to enforce, since "one level" isn't self-enforcing:
-
-- A task that already has children can't be given a parent, and a task that has a parent can't be given children. Re-parenting has to check both directions or the tree silently grows a third level.
-- Archiving a parent archives its children. An orphaned child would be unreachable — it has no schedule of its own.
-- Archived children don't count toward the group. Checking the remaining live children completes the parent, and a parent whose children are all archived behaves as an ordinary standalone task. Otherwise archiving one step of a group would make that group permanently uncompletable.
-- A child's own `frequency` column is meaningless and ignored. It exists only because `Task` is a single type.
+**To add it back later**, the pieces that matter are a nullable `parentId` (a one-line migration on a table with a few dozen rows), evaluating a child's due-ness against the *parent's* completion history rather than its own, cascading defer and archive as write-through updates rather than query-time joins, and sorting groups as units so children don't sink away from their parent when checked. Those four were the non-obvious ones.
 
 ---
 
@@ -236,13 +233,19 @@ Rules the API has to enforce, since "one level" isn't self-enforcing:
 
 The timezone is hardcoded to `America/Los_Angeles`. Not read from the browser — that would make the app behave differently on a laptop that's travelled, and quietly reclassify which day a completion belongs to.
 
-On top of that, a `dayStartHour` of 4am so anything done at 1am counts toward the previous day. The logical date is Pacific time shifted back by that many hours. Everything — due checks, completion dates, rollover — uses the logical date, never the raw timestamp.
+On top of that, a `dayStartHour` of 4am so anything done at 1am counts toward the previous day. Everything — due checks, completion dates, rollover — uses the logical date, never the raw timestamp.
+
+**The arithmetic is a wall-clock hour comparison, not a duration subtraction**, and the two genuinely differ:
+
+> Take the instant's Pacific calendar date. If its Pacific hour is less than 4, subtract one day.
+
+Subtracting four real hours instead would give a different answer for exactly one hour per year: at 4:30am on spring-forward day, going back four hours lands at 23:30 the previous evening, so the logical day would start at 5am that morning. Hour comparison never constructs a wall-clock time, so it can't reference the nonexistent 2am hour and can't be caught by the ambiguous hour in November either.
 
 It's a constant in the code, not a setting. There's no settings table and no settings screen, because this is the only thing that would be in one.
 
 **The engine never reads the system clock.** `today` is always passed in. This isn't only for testability: Vercel functions run with `TZ=UTC`, so any code that implicitly trusts the host timezone works on my laptop and is wrong in production — the worst possible split. The timezone is named explicitly at every conversion, and the test suite runs under `TZ=UTC` to prove it.
 
-**The 4 is load-bearing — don't casually change it to 2 or 3.** On spring-forward day in Pacific the clock jumps from 1:59am straight to 3:00am, so 2am is a wall-clock time that doesn't exist that day and 3am lands exactly on the transition instant. 4 is comfortably clear of both. This is a constraint on the constant, not a preference.
+Given hour comparison, the specific value 4 is a preference rather than a constraint — 2 or 3 would also be correct, since nothing ever constructs that hour. (An earlier draft claimed otherwise; the constraint is on the *arithmetic*, not the number.) 4 is chosen because a 1am check-off should count as the previous day.
 
 ### When is a task due?
 
@@ -291,7 +294,9 @@ This is a deliberate product decision, and it removes code: no need to compute o
 
 The date is **inclusive**: deferring to Friday means it's back on Friday's list, not Saturday's. That's the reading that matches how you'd say it out loud, and it's the kind of off-by-one that's easier to fix now than to notice later.
 
-Deferring a parent defers the whole group — children have no independent `deferredUntil`. Same reasoning as the schedule living on the parent: a group is one unit.
+Deferral is per-task, since every task is standalone in v1.
+
+**Un-deferring has to be possible.** It's one of the reasons the Manage screen exists, and clearing `deferredUntil` isn't in `PATCH`'s field list or in the defer endpoint as first written. Allow `deferredUntil: null` through the defer route.
 
 ---
 
@@ -302,7 +307,7 @@ Mobile first, no animation. Assume one thumb.
 ### Layout
 
 - Four tabs across the top: All, Body, Brain, Fun. Tab state lives in the URL so refresh keeps my place.
-- Below that, a flat checklist. Children indented one level under their parent.
+- Below that, a flat checklist. No nesting or indentation.
 - A single add button, and a header button through to Manage.
 
 ### The Manage screen
@@ -321,7 +326,7 @@ The state a working checklist app spends most of its time in, so it shouldn't be
 
 - Tapping a task's checkbox completes it: it grays out and gets a strikethrough but **holds its position for the rest of the session**, so the list doesn't jump under my thumb.
 - On reload, completed tasks sink to the bottom of their tab.
-- Tapping again unchecks it (deletes today's completion row).
+- Tapping again unchecks it (deletes today's completion row). **For a `once` task this must also clear `archivedAt`**, which completing it set. Otherwise unchecking removes it from both halves of the list union and the row vanishes mid-tap, recoverable only from Manage.
 - Tap the task title (not the checkbox) to open edit/defer/archive.
 
 ### When a request fails
@@ -340,9 +345,11 @@ This is cheap to do and confusing to omit — the failure mode is checking off t
 
 ### Ordering
 
-Incomplete tasks first by `sortOrder`, completed tasks at the bottom. Since nothing is overdue, there's no age-based sorting — the order is stable and predictable, which matters more on a list I look at every day. Manual reordering is a later addition; `sortOrder` exists now so it doesn't need a migration.
+Incomplete tasks first, completed tasks at the bottom. Since nothing is overdue, there's no age-based sorting — the order is stable and predictable, which matters more on a list I look at every day. Manual reordering is a later addition; `sortOrder` exists now so it doesn't need a migration.
 
-Sort by `(sortOrder, createdAt)`, never `sortOrder` alone. Until manual reordering exists every task will have the same `sortOrder`, and Postgres makes no guarantee about the order of rows that tie — so the list really would shuffle itself between loads, which is precisely the thing this section claims it won't do.
+Sort by `(complete?, sortOrder, createdAt)`, never `sortOrder` alone. The `createdAt` tiebreak is essential: until manual reordering exists every task has the same `sortOrder`, and Postgres makes no guarantee about the order of rows that tie — so the list really would shuffle itself between loads, which is precisely the thing this section claims it won't do.
+
+With subtasks cut, this is a flat sort over a flat list, which is the whole benefit.
 
 ### The frequency picker
 
@@ -368,7 +375,7 @@ New tasks default to **Once**, which has no control at all — so the create for
 
 **Short months:** a task set to the 31st fires on the last day of any month that's shorter — Feb 28, or 29 in a leap year. The picker still offers 29–31. Clamping rather than skipping, because missing a monthly task entirely for the sake of a calendar technicality is the wrong behavior for a checklist.
 
-The same applies to the Yearly control, where the native date input will happily let me pick Feb 29. Left alone that's a task recurring every four years; it clamps to Feb 28 instead.
+The same applies to the Yearly control, where the native date input will happily let me pick Feb 29. Left alone that's a task recurring every four years; instead it fires on Feb 29 in leap years and clamps to Feb 28 in common ones.
 
 **Later, without rework:** a row of preset chips (Daily, Weekdays, Weekly-on-today) could sit above this, with these controls becoming the "Custom" mode. That's purely additive — it needs one pure function mapping a stored frequency back to a preset — so nothing here has to change to allow for it.
 
@@ -381,15 +388,15 @@ The same applies to the Yearly control, where the native date input will happily
 | GET | `/api/tasks/today` | The union described above — due today, plus anything completed today — in one round trip |
 | GET | `/api/tasks` | Every task, for the Manage screen. `?includeArchived=true` |
 | POST | `/api/tasks` | Create |
-| PATCH | `/api/tasks/:id` | Edit title, category, frequency, parent, startDate |
-| POST | `/api/tasks/:id/archive` | Archive, cascading to children. There is no hard delete — history is always kept |
+| PATCH | `/api/tasks/:id` | Edit title, category, frequency, startDate |
+| POST | `/api/tasks/:id/archive` | Archive. No hard delete of tasks — history is kept |
 | POST | `/api/tasks/:id/unarchive` | Restore |
-| POST | `/api/tasks/:id/complete` | Complete for today, cascading to children or parent |
-| DELETE | `/api/tasks/:id/complete` | Uncheck |
-| POST | `/api/tasks/:id/defer` | Set `deferredUntil` |
+| POST | `/api/tasks/:id/complete` | Complete for today. Idempotent — `ON CONFLICT DO NOTHING` against the unique constraint |
+| DELETE | `/api/tasks/:id/complete` | Uncheck. Hard-deletes the completion row, and clears `archivedAt` on a `once` task |
+| POST | `/api/tasks/:id/defer` | Set `deferredUntil`. `null` un-defers |
 | POST | `/api/auth/logout` | Clear the session cookie |
 
-Due calculation runs on the server so the client never has to reason about dates. Responses include the logical date they were computed for, so the client can tell when its view has gone stale.
+Due calculation runs on the server so the client never has to reason about dates. Responses include the logical date they were computed for, so the client can tell when its view has gone stale — by comparing a **newly fetched** logical date against the previously fetched one, never by computing "today" locally. Computing it locally would need the Pacific timezone and the 4am rule on the client, which is exactly the thing this arrangement avoids.
 
 All API responses send `Cache-Control: no-store`. A cached checklist is a wrong checklist, and it would fail in the most confusing possible way — showing yesterday's state with no indication anything is off.
 
@@ -399,16 +406,17 @@ Every request body is parsed with zod before it reaches a handler — `frequency
 
 ## Build phases
 
-1. Vite + React + TypeScript scaffold, deployed to Vercel as a static site. Pin the region to `sfo1` and wire up `to-day.burrow.dev` now — the domain has to be stable before the OAuth app is registered.
-2. Neon database in a region matching `sfo1`, Drizzle schema and migrations.
+1. Vite + React + TypeScript scaffold, deployed to Vercel as a static site. Pin the region to `pdx1` and wire up `to-day.burrow.dev` now — the domain has to be stable before the OAuth app is registered.
+2. Neon database in `aws-us-west-2` to match `pdx1`, Drizzle schema and migrations.
 3. GitHub OAuth with `state` verification, and the session cookie gate.
 4. Task CRUD with zod validation, hardcoded to a single frequency kind (`everyNDays`).
 5. The full frequency union and due-date engine, written against the cases in [test-cases.md](./test-cases.md) — this is the part most likely to have subtle bugs (short months, leap years, the 4am boundary, and both DST transitions in each direction), so the tests come first. Vitest, because it shares Vite's config and transform pipeline and so needs no second build setup.
 6. The frequency picker UI on top of that engine.
 7. Tabs, checklist, session-vs-reload sort behavior, all-done state, failed-request revert, and the visibility refetch.
-8. Parent/child cascade, including the one-level and archive-cascade rules.
-9. Defer, edit, archive.
-10. The Manage screen.
+8. Edit, defer, and archive.
+9. The Manage screen.
+
+Phases 1–7 are a usable app. Everything after that is maintenance surface, and the honest test of the plan is whether you're still opening it daily by the time you get there.
 
 ---
 
@@ -425,7 +433,7 @@ Written down so they're choices rather than oversights.
 ## Settled decisions
 
 - No concept of overdue. Things stay on the list until done, with no visual escalation.
-- Deferring a parent defers the whole group.
+- No subtasks in v1. Every task is standalone.
 - Archive only, never hard delete.
 - Timezone hardcoded to Pacific.
 - Frequency picker: kind chips plus one contextual control, defaulting to Once.
@@ -433,7 +441,7 @@ Written down so they're choices rather than oversights.
 - Luxon for server-side calendar arithmetic; no recurrence library; zod for validating stored frequencies.
 - Deployed at `to-day.burrow.dev` as a subdomain; GitHub Pages keeps the apex.
 - Preview deployments won't authenticate, and that's fine.
-- Function and database both pinned to `sfo1`.
+- Function in `pdx1`, database in `aws-us-west-2` — the same region. Not `sfo1`, which Neon can't match.
 - No web app manifest.
 - Drizzle for schema, migrations, and queries; Vitest for tests.
 - A Manage screen for tasks that aren't due today; no checkboxes on it.
@@ -445,9 +453,23 @@ Written down so they're choices rather than oversights.
 - `Cache-Control: no-store` on every API response.
 - Today's list is a union: due today, plus anything completed today.
 - Completing a one-off archives it, so it doesn't linger in Manage forever.
-- Sort by `(sortOrder, createdAt)` — the tiebreak is what makes the order stable.
+- Sort by `(complete?, sortOrder, createdAt)` — the tiebreak is what makes the order stable.
 - A same-day refetch never re-sorts; only a date change does.
 - `everyNDays` drifts from the last completion, floored at `startDate`; the calendar kinds don't drift.
 - Weekday lists display Sunday-first, matching the picker.
 - The due engine never reads the system clock, and the suite runs under `TZ=UTC` to enforce it.
-- Archived children don't count toward completing their parent.
+- The logical date is a wall-clock hour comparison, not a four-hour subtraction.
+
+---
+
+## Still undecided
+
+Not design questions — implementation choices this document doesn't make, listed so they get made deliberately at the keyboard rather than invented mid-file.
+
+- **The signed-out UI.** Auth is described as a middleware gate returning 401s, but nothing says what the SPA renders on first load, or how it knows. Probably a `GET /api/auth/me` and a single "Sign in with GitHub" screen.
+- **How migrations run.** Drizzle generates them; whether they're applied in the Vercel build, from a laptop, or by hand is unstated. For one user, running them by hand is defensible and safest.
+- **Router, styling, and client data fetching.** Tab state in the URL needs a router; optimistic-with-revert needs some cache story; the 44px targets and 7×5 grid need a styling approach. The Dependencies section reads as exhaustive and isn't.
+- **Column types and ID generation.** Every date is `string` in TypeScript. Whether `startDate` is a Postgres `date` or `text`, and whether IDs are `gen_random_uuid()` or generated app-side, are both unmade decisions that affect queries.
+- **The `ListItem` shape.** What `/api/tasks/today` returns per row, and in particular where `lastCompletedOn` and the completed-today flag sit on the wire.
+- **What "session" means** in "holds its position for the rest of the session" — until reload, or until the tab is closed. It's load-bearing for the refetch rule.
+- **`updatedAt` maintenance:** a Postgres trigger or application code.

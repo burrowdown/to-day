@@ -23,7 +23,8 @@ lastOccurrence(
   lastCompletedOn: LogicalDate | null,
 ): LogicalDate | null
 
-// The whole rule, including deferral and archiving.
+// The schedule rule only. Deferral and archiving are list-level filters applied
+// on top by todayList, not folded in here.
 isDue(task: Task, lastCompletedOn: LogicalDate | null, today: LogicalDate): boolean
 
 // Today's list: the union of (due, not archived, not deferred) and (completed today),
@@ -48,6 +49,8 @@ Fixed points used throughout, so cases stay readable and nothing depends on the 
 | Non-leap February | 2027-02, 28 days |
 | Leap February | 2028-02, 29 days |
 | Short month | 2026-04, 30 days |
+
+**Default `startDate` is 2020-01-01** for any case that doesn't state one. Several cases silently depend on this — 4.5 and 6.7 both flip to "not due" under a late enough `startDate` — so it needs a stated value rather than an assumption.
 
 **The engine must never read the system clock.** `today` is always a parameter. Any test that would pass in July and fail in August is a bug in the test, and probably in the engine too.
 
@@ -80,12 +83,15 @@ DST transitions:
 | # | Situation | Expected |
 | --- | --- | --- |
 | 1.11 | 2026-03-08 01:30 PST (before the jump) | 2026-03-07 |
-| 1.12 | 2026-03-08 03:30 PDT (after the jump) | 2026-03-08 |
-| 1.13 | 2026-11-01 01:30, **first** pass (PDT) | 2026-10-31 |
-| 1.14 | 2026-11-01 01:30, **second** pass (PST) | 2026-10-31 |
+| 1.12 | 2026-03-08 03:30 PDT (after the jump, before 4am) | 2026-03-07 — the jump doesn't advance the logical day, the 4am boundary does |
+| 1.12b | 2026-03-08 05:00 PDT (`2026-03-08T12:00:00Z`) | 2026-03-08 |
+| 1.13 | 2026-11-01 `08:30:00Z` — 01:30 PDT, **first** pass | 2026-10-31 |
+| 1.14 | 2026-11-01 `09:30:00Z` — 01:30 PST, **second** pass | 2026-10-31 |
 | 1.15 | 2026-11-01 04:00 PST | 2026-11-01 |
 
-1.13 and 1.14 are the same wall-clock time an hour apart in real time. Both must land on Oct 31, and neither may throw.
+1.13 and 1.14 are the same wall-clock reading an hour apart in real time, which is why they're specified as UTC instants — "01:30, second pass" isn't expressible as a wall-clock string, and a developer transcribing it literally would write the same test twice. Both must land on Oct 31 and neither may throw.
+
+1.12 is the case to get right. The instinct is that the clock jumping forward advances the day; it doesn't. 3:30am is before 4am under either arithmetic, so the logical date is still March 7. 1.12b covers the other side of the boundary on the same day, which 1.12 would otherwise leave untested.
 
 The logical date has to be used on the **write** path too, not just for reading the list — otherwise a late-night check-off is recorded against the wrong day and quietly satisfies tomorrow's occurrence instead of today's:
 
@@ -177,6 +183,9 @@ Reference week is Mon 2026-07-27 to Sun 2026-08-02. `days` uses 0=Sun.
 | 4.14 | [5] | never, 3 weeks missed | Fri 2026-08-21 | yes, **once** |
 | 4.15 | [5], startDate Sat 2026-08-01 | never | Sat 2026-08-01 | no — no occurrence since startDate yet |
 | 4.16 | [5], startDate Sat 2026-08-01 | never | Fri 2026-08-07 | yes |
+| 4.16b | [5], startDate Fri 2026-07-31 | never | Fri 2026-07-31 | **yes** — the floor is inclusive |
+
+4.16b matters more than it looks. Every other `startDate` case puts the boundary strictly above or below an occurrence, so a `>` written where `>=` belongs passes all of them — and then every newly created task silently misses its own first occurrence. Add the equivalent for `monthly` (day=15, startDate 2026-07-15, today 2026-07-15) and `annually` (6/2, startDate 2026-06-02, today 2026-06-02).
 
 **Fixed, not drifting** — the mirror of case 3.10:
 
@@ -271,6 +280,7 @@ Feb 29, the case the native date picker will happily produce:
 | 6.10 | 2/29 | 2027-03-01 | 2027-02-28 | clamped in a common year, not skipped to 2028 |
 | 6.11 | 2/29 | 2028-02-29 | 2028-02-29 | exact in a leap year |
 | 6.12 | 2/29 | 2027-02-28 | 2027-02-28 | clamped, and due that day |
+| 6.12b | 2/29 | 2100-03-01 | 2100-02-28 | **2100 is not a leap year** — divisible by 100 but not 400. A hand-rolled `y % 4 === 0` passes every other case here and fails this one |
 
 Year boundary, no stacking, and `startDate`:
 
@@ -316,7 +326,7 @@ Today's list is the union: *(due, not archived, not deferred)* ∪ *(completed t
 | 8.7 | Archived daily task, then unarchived | 2026-07-31 | yes — unarchive restores it to the list |
 | 8.8 | Task deferred to today and completed today | 2026-07-31 | yes, shown complete |
 
-Completion is idempotent and reversible for a single task, independent of the parent cascade:
+Completion is idempotent and reversible:
 
 | # | Setup | Assert |
 | --- | --- | --- |
@@ -328,25 +338,15 @@ Completion is idempotent and reversible for a single task, independent of the pa
 
 ---
 
-## 9. Parent and child
+## 9. Concurrency
+
+Subtasks are cut from v1 (see planning.md), so the parent/child cases that lived here are gone. One case survives on its own merits:
 
 | # | Setup | Assert |
 | --- | --- | --- |
-| 9.1 | Parent with 3 children, check all 3 | Parent becomes complete |
-| 9.2 | Parent with 3 children, 2 already checked, then check the parent | All 3 children and the parent are complete, and **the write does not fail** — the cascade upserts against the `(taskId, completedOn)` constraint |
-| 9.3 | Parent complete, uncheck one child | Parent becomes incomplete |
-| 9.4 | Parent complete, uncheck the parent | All children become incomplete |
-| 9.5 | Check the parent twice | Idempotent; one completion row per task |
-| 9.6 | Children are due | Exactly when the parent is; children have no schedule of their own |
-| 9.7 | Defer a parent | The whole group disappears from today's list |
-| 9.8 | Archive a parent | Children are archived too |
-| 9.9 | Give a parent that has children its own parent | Rejected |
-| 9.10 | Give a child its own children | Rejected |
-| 9.11 | Child row with a `frequency` value of its own | Ignored; the parent's schedule governs. The column exists because `Task` is one type, but for a child it means nothing |
-| 9.12 | Parent with 3 children, one archived, check the other 2 | Parent completes — archived children don't count toward the group |
-| 9.13 | Parent whose children are all archived | Behaves as an ordinary standalone task |
-| 9.14 | Unarchive a child whose parent is still archived | Child stays hidden from today's list; an unarchived child under an archived parent must not become an orphan on the list |
-| 9.15 | Two devices complete the same task at the same moment | One completion row, neither request errors — the unique constraint absorbs the race |
+| 9.1 | Two sequential inserts of the same `(taskId, completedOn)` with `ON CONFLICT DO NOTHING` | One completion row, neither insert errors |
+
+Written as two sequential inserts rather than "two devices at the same moment" deliberately — the mechanism is what's being tested, and a real race is a flaky test that proves nothing on a good day.
 
 ---
 
@@ -358,7 +358,7 @@ Rejected by the zod schema before reaching the database.
 | --- | --- | --- |
 | 10.1 | `{ kind: 'weekly', days: [] }` | rejected — would be permanently invisible |
 | 10.2 | `{ kind: 'weekly', days: [7] }` | rejected — out of range |
-| 10.3 | `{ kind: 'weekly', days: [1,1,4] }` | rejected or deduplicated, but not stored as-is |
+| 10.3 | `{ kind: 'weekly', days: [1,1,4] }` | **rejected.** Not "rejected or deduplicated" — those are different observable outcomes and a test can only assert one |
 | 10.4 | `{ kind: 'everyNDays', n: 0 }` | rejected |
 | 10.5 | `{ kind: 'everyNDays', n: -1 }` | rejected |
 | 10.6 | `{ kind: 'monthly', day: 0 }` | rejected |
@@ -368,17 +368,14 @@ Rejected by the zod schema before reaching the database.
 | 10.10 | `{ kind: 'nonsense' }` | rejected |
 | 10.11 | `{ kind: 'monthly' }` with no `day` | rejected |
 | 10.12 | `{ kind: 'everyNDays', n: 2.5 }` | rejected — must be a whole number |
-| 10.13 | `{ kind: 'everyNDays', n: 400 }` | rejected — above the 365 ceiling |
+| 10.13 | `{ kind: 'everyNDays', n: 400 }` | rejected. Note this promotes the picker's 1–365 range into a schema constraint — fine, but planning.md should say so rather than leaving it as a UI detail |
 | 10.14 | `{ kind: 'annually', month: 0, day: 1 }` | rejected — months are 1-based here, unlike weekday numbers |
 | 10.15 | `startDate: '31-07-2026'` | rejected — not ISO |
 | 10.16 | `startDate: '2026-02-30'` | rejected — parses shape-wise but isn't a real date |
 | 10.17 | `deferredUntil: '2026-07-31'` in the past | accepted — the API doesn't police it; see 7.6 |
-| 10.18 | `parentId` equal to the task's own id | rejected — self-parenting |
-| 10.19 | `parentId` pointing at a task that doesn't exist | rejected |
-| 10.20 | `parentId` pointing at an archived task | rejected — would create a live child under a dead parent |
 | 10.21 | `title: ''` or `'   '` | rejected — titles are trimmed and required |
 | 10.22 | `category: 'sleep'` | rejected — not one of body/brain/fun |
-| 10.23 | Unknown extra keys in the body | stripped or rejected, never persisted |
+| 10.23 | Unknown extra keys in the body | **stripped**, and the request otherwise succeeds — zod's default behavior |
 
 10.9 and 10.14 encode a deliberate asymmetry worth not "fixing" later: `monthly` day 31 is valid and clamps per month, but `annually` April 31 is rejected outright, because there is no April 31 in any year. One is a rule about a moving target; the other is just wrong.
 
@@ -388,7 +385,7 @@ Rejected by the zod schema before reaching the database.
 
 | # | Setup | Assert |
 | --- | --- | --- |
-| 11.1 | Several tasks, all with the same `sortOrder` | Order is identical across repeated fetches — the `createdAt` tiebreak holds |
+| 11.1 | Several tasks, all with the same `sortOrder` | Order is identical across repeated fetches — the `createdAt` tiebreak holds. **Must be an integration test against the real query**; calling a pure sort twice on one array trivially agrees, including with the `sortOrder`-only bug this exists to catch |
 | 11.2 | Mixed complete and incomplete | Incomplete first, complete at the bottom |
 | 11.3 | A task completed during the session | Holds its position until the date changes |
 | 11.4 | A refetch on the same logical date | Order unchanged |
@@ -407,7 +404,6 @@ Completion history survives edits, which means a changed schedule is immediately
 | 12.3 | `monthly` day=15 completed 2026-07-15, changed to daily on 2026-07-20 | Due — the daily occurrence for today is newer than the completion |
 | 12.4 | Any task, `startDate` moved to a future date | Not due, regardless of history |
 | 12.5 | `everyNDays` n=3 completed 2026-07-30, changed to n=7 | Next due 2026-08-06, recalculated from the existing completion |
-| 12.6 | Changing a parent's category | Children move with it; no child is left in another tab |
 | 12.7 | Editing title only | Due state and completion history unchanged |
 
 ---
@@ -418,8 +414,6 @@ Completion history survives edits, which means a changed schedule is immediately
 | --- | --- | --- |
 | 13.1 | A `body` task | Appears in All and Body; not in Brain or Fun |
 | 13.2 | Tasks in all three categories | All shows every one of them |
-| 13.3 | A parent with children | Children render directly beneath their parent, indented, in every tab they appear in |
-| 13.4 | A parent in Body | The whole group appears in Body, never split |
 | 13.5 | Every task in a tab complete | The all-done state renders, with the completed items still listed |
 | 13.6 | A tab with no tasks at all | Renders empty without error — distinct from all-done |
 | 13.7 | A tab with 2 completed tasks and 1 deferred | All-done renders. Deferred tasks aren't on the list, so they can't hold it open |
@@ -449,8 +443,8 @@ The cases most likely to pass on my laptop and fail on Vercel, or to pass every 
 | # | Setup | Assert |
 | --- | --- | --- |
 | 15.1 | Run the entire suite with `TZ=UTC` | Identical results. **Vercel functions run in UTC**, so a suite that only passes under a Pacific system clock is testing my laptop, not the app |
-| 15.2 | Run the entire suite with `TZ=America/New_York` | Identical results |
-| 15.3 | Any engine function | Never reads the system clock. `today` is always a parameter — grep the module for `Date.now`, `new Date()`, and `DateTime.now` and expect nothing |
+| 15.2 | Run the entire suite with `TZ=Asia/Tokyo` | Identical results. Tokyo specifically, not New York — a host zone *ahead* of UTC is where date-line sign errors surface, and an East Coast zone is on the same side as Pacific so it exercises nothing new |
+| 15.3 | Any engine function | Never reads the system clock. Enforce with an ESLint `no-restricted-syntax` rule banning `Date.now`, `new Date()` and `DateTime.now` in the engine module — a lint, not a Vitest case, since a grep-based test is brittle and defeated by an alias |
 
 Luxon returns an **Invalid DateTime** rather than throwing, so bad arithmetic propagates silently and surfaces as the literal string "Invalid DateTime" in the UI:
 
@@ -461,11 +455,13 @@ Luxon returns an **Invalid DateTime** rather than throwing, so bad arithmetic pr
 
 Performance, which here is really a correctness proxy:
 
+Absolute dates, not "20 years ago" — a relative date would make these the exact kind of test the reference-dates note prohibits. And the assertion is a **call count, not a duration**: a day-by-day backward search returns the right answer, just slowly, so a timing threshold is either flaky or vacuous.
+
 | # | Setup | Assert |
 | --- | --- | --- |
-| 15.6 | `weekly` [5] with `startDate` 20 years ago, never completed | Returns promptly. An implementation that walks backward day by day from `startDate` would do ~7,000 iterations per task per request — `lastOccurrence` must compute the answer arithmetically, not search for it |
-| 15.7 | `everyNDays` n=1 with `startDate` 20 years ago | Same |
-| 15.8 | `annually` with `startDate` 50 years ago | Same |
+| 15.6 | `weekly` [5], `startDate` 2006-07-31, never completed, today 2026-07-31 | Returns 2026-07-31, having made a bounded number of date operations. A backward day-by-day search would do ~7,000 — `lastOccurrence` must compute the answer arithmetically |
+| 15.7 | `everyNDays` n=1, `startDate` 2006-07-31, never completed, today 2026-07-31 | Same |
+| 15.8 | `annually` 6/2, `startDate` 1976-07-31, today 2026-07-31 | Same |
 
 ---
 
@@ -484,7 +480,7 @@ A pure function used on both the task list and the Manage screen. Cheap to test 
 | 16.7 | `weekly` [1,3,5] | Every Monday, Wednesday and Friday |
 | 16.8 | `weekly` [1,2,3,4,5] | Every weekday |
 | 16.9 | `weekly` [0,1,2,3,4,5,6] | Every day |
-| 16.10 | `weekly` [0,6] | Every Sunday and Saturday — Sunday-first, matching the picker's `S M T W T F S`, and in week order rather than the order stored |
+| 16.10 | `weekly` [6,0] | Every Sunday and Saturday — Sunday-first, matching the picker's `S M T W T F S`. Input deliberately out of order, since `[0,6]` is already sorted and so can't distinguish week order from stored order |
 | 16.10b | `weekly` [4,1] stored out of order | Every Monday and Thursday — normalized for display |
 | 16.11 | `monthly` day=1 | Monthly on the 1st |
 | 16.12 | `monthly` day=2 | Monthly on the 2nd |
@@ -510,13 +506,12 @@ Its whole reason for existing is showing what today's list can't, so the cases a
 
 | # | Setup | On Manage? |
 | --- | --- | --- |
-| 17.1 | A `monthly` task, 20 days from its next occurrence | yes — this is the point of the screen |
+| 17.1 | A `monthly` task, day=15, today 2026-07-25 | yes — not due for another 21 days, and this is the point of the screen |
 | 17.2 | A deferred task | yes, with its return date shown |
 | 17.3 | A task due today | yes — Manage shows everything, not only the not-due |
 | 17.4 | An archived task, default request | no — collapsed section only, behind `?includeArchived=true` |
 | 17.5 | An archived task, `?includeArchived=true` | yes, in the archived section |
 | 17.6 | A completed one-off (auto-archived) | in the archived section, not the live list |
-| 17.7 | A child task | nested under its parent, same as the main list |
 | 17.8 | No tasks at all | renders empty without error |
 
 | # | Setup | Assert |
