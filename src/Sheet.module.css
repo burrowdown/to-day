@@ -1,0 +1,20 @@
+.sheet {
+  width: 100%;
+  max-width: 34rem;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.sheet::backdrop {
+  background: var(--bg);
+}
+
+.sheet h2 {
+  margin: 0 0 1.5rem;
+  font-size: 1.5rem;
+}

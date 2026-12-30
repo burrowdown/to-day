@@ -27,12 +27,14 @@ body {
   background: var(--bg);
   color: var(--fg);
   -webkit-text-size-adjust: 100%;
+  /* The default flash fades out, and nothing here animates. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 main {
   max-width: 34rem;
   margin: 0 auto;
-  padding: 2rem 1.25rem 4rem;
+  padding: 2rem 1rem 4rem;
 }
 
 h1 {

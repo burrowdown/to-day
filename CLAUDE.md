@@ -13,6 +13,8 @@ npm install
 npm run dev        # Vite on :5173, Express on :3001, proxied
 npm run build      # typecheck, then build
 npx vitest run     # run tests once (npm test may stay in watch mode)
+npm run db:generate  # write a migration from server/schema.ts
+npm run db:migrate   # apply migrations: the user runs this, never you
 ```
 
 Use Node 24, the version pinned in package.json and the newest Vercel supported when the plan was written. Don't use `vercel dev`; it mishandles the SPA rewrite.
@@ -21,8 +23,11 @@ Use Node 24, the version pinned in package.json and the newest Vercel supported 
 
 - `api/index.ts`: the single Express app, deployed as one Vercel function. Vercel turns other files in `api/` into live endpoints, so put server modules elsewhere.
 - `server/`: server modules imported by `api/index.ts`, with their tests.
+- `server/schema.ts`: the Drizzle tables. Generated migrations go in `drizzle/`; don't edit one that has been applied.
+- `server/due.ts`: the due engine. `server/tasks.ts`: the task routes.
 - `scripts/dev-server.ts`: local-only entry point for the API. `app.listen()` belongs here, never in `api/`.
-- `src/`: the React client.
+- `src/today.ts`: today's list on the client: held order, optimistic checks, tabs. No React in it, so it's tested without a browser.
+- `src/`: the React client. It may import types from `server/`, never code. Shared form styles are in `src/controls.module.css`.
 
 A new server folder also has to be added to `include` in `tsconfig.node.json`, or the build won't typecheck it, and to `--watch-path` in the `dev:api` script.
 
@@ -30,7 +35,7 @@ Node runs the TypeScript directly in local dev, so relative imports need the `.t
 
 ## Stack
 
-TypeScript, React, Vite, Express 5, Vitest. Chosen but not all installed yet: Neon Postgres, Drizzle, zod, Luxon (server only), wouter, TanStack Query, CSS Modules. Ask before adding any other dependency.
+TypeScript, React, Vite, Express 5, Vitest, PGlite (tests only). Chosen but not all installed yet: Neon Postgres (HTTP driver), Drizzle, zod, Luxon (server only), wouter, TanStack Query, CSS Modules. Ask before adding any other dependency.
 
 ## Rules that are easy to break
 

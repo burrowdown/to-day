@@ -77,7 +77,7 @@ Luxon over the alternatives because it takes its timezone data from `Intl` (so t
 
 **No `rrule`.** The obvious candidate, and it doesn't fit. It's built to expand a series between two dates, but the due rule needs the single most recent occurrence on or before today, so it would generate occurrences only to discard them. Its format is RFC 5545 strings, meaning a translation layer to and from the tagged union that's larger than the five functions it replaces. And it's stale — 2.8.1 has been current for years with a long tail of unresolved timezone and DST issues.
 
-**zod** for validating `frequency` at the API boundary. It's a `jsonb` column, so Postgres won't stop a malformed shape from being written. `z.discriminatedUnion` is a direct match for the frequency type, and the TypeScript type gets inferred from the schema instead of being declared twice and drifting.
+**zod** for validating `frequency` at the API boundary, including the 1–365 range for `everyNDays`. It's a `jsonb` column, so Postgres won't stop a malformed shape from being written. `z.discriminatedUnion` is a direct match for the frequency type, and the TypeScript type gets inferred from the schema instead of being declared twice and drifting.
 
 **Not using native `Temporal`**, despite `Temporal.PlainDate` being the perfect type for a logical date. It reached Stage 4 in March 2026 and is in Chrome 144, Firefox 139, and Node 26 — but Vercel Functions currently top out at Node 24, and stable Safari doesn't have it yet either. Worth revisiting when Vercel picks up Node 26; Luxon is the stepping stone.
 
@@ -86,7 +86,7 @@ Luxon over the alternatives because it takes its timezone data from `Intl` (so t
 **TanStack Query** for client data: optimistic updates with rollback, refetch when the tab becomes visible, and a cache that outlives screen changes. Two things it doesn't do for us:
 
 - By default it *pauses* mutations while offline and sends them on reconnect, which is the background sync this version rules out. Mutations need `networkMode: 'always'` so they fail and revert immediately.
-- It doesn't know about the held list order. A same-day refetch returns completed tasks sorted to the bottom, so the order has to be kept separately, in app-level state, and reset only when `logicalDate` changes.
+- It doesn't know about the held list order. A same-day refetch returns completed tasks sorted to the bottom, so `holdOrder` in `src/today.ts` puts each response into the order already on screen, unless `logicalDate` has changed. The held order lives in the query's cached data, which lasts until the browser tab is closed or reloaded.
 
 **CSS Modules** for styling, plus a small global file for colors and spacing. Built into Vite, so not actually a dependency.
 
@@ -127,7 +127,7 @@ Must be committed at the repo root. If it ends up gitignored the rewrites silent
 
 - Export the app as a default export. **No `app.listen()`** — Vercel owns the server lifecycle.
 - **A terminal error-handling middleware, and pin Express 5.** Vercel's own Express guidance is that letting Express render its default 500 page hides the failure from the platform; independent of whether that's the real mechanism, this app wants JSON errors and its own logging rather than an HTML error page, so the handler earns its place either way. The concrete trap is the version: **Express 4 does not forward rejected promises to error middleware and Express 5 does.** On 4, every `async` handler needs a `try/catch` or a wrapper, and a forgotten one is a request that hangs until timeout.
-- Use Neon's HTTP driver rather than a TCP pool. Serverless instances can't share a connection pool, and the HTTP driver sidesteps connection exhaustion entirely. Note that it **has no transaction support** — `db.transaction()` throws at runtime. Nothing in v1 needs one, since every write is a single statement, but `db.batch()` is the escape hatch if that changes.
+- Use Neon's HTTP driver rather than a TCP pool. Serverless instances can't share a connection pool, and the HTTP driver sidesteps connection exhaustion entirely. Note that it **has no transaction support** — `db.transaction()` throws at runtime. The one place that needs one is completing or unchecking a `once` task, which writes the completion and `archivedAt` together. That uses `db.batch()`, which runs its statements in a single transaction.
 
 ### Region pinning
 
@@ -166,6 +166,8 @@ This is also why the Express app is defined in a module that merely gets re-expo
 Set in Vercel project settings, per environment: the Neon connection string, GitHub OAuth client ID and secret, a session-cookie signing secret, and my GitHub user ID for the allowlist check. The auth ones are `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` and `GITHUB_ALLOWED_USER_ID`.
 
 Local dev uses a separate GitHub OAuth app, since each app has one callback URL: `http://localhost:5173/api/auth/callback`. `npm run dev` loads `.env.local`.
+
+The app connects with `DATABASE_URL` (pooled). Migrations use `DATABASE_URL_UNPOOLED` (direct), read from `.env.local` by `drizzle.config.ts`, so `npm run db:migrate` changes whichever Neon branch that file points at.
 
 **None of these may be named with a `VITE_` prefix.** Vite inlines any `VITE_`-prefixed variable into the client bundle as plain text, so a mistyped name here doesn't fail — it silently publishes the database password to anyone who views source. Frontend and backend variables share one Vercel project, which is exactly the arrangement where this mistake happens.
 
@@ -345,6 +347,8 @@ The state a working checklist app spends most of its time in, so it shouldn't be
 
 The app is online-only, on a phone, which means requests will fail sometimes — a basement, a walk, a dead spot. The dangerous version of this is an optimistic checkbox that ticks, fails to save, and leaves me believing I did something I didn't. A checklist that silently loses a check is worse than one that admits it.
 
+The cached list changes only when the server confirms. A tap that's still being saved is drawn over the top, so when it fails the row falls back to the last confirmed state and nothing has to be undone. Taps on the same task are sent one at a time, in order. A save that gets no answer in 10 seconds counts as failed.
+
 So: check optimistically, because waiting on a round trip for every tap would feel awful, but on failure revert the checkbox and show a plain inline message. No retry queue, no background sync — that's the offline support this version deliberately doesn't have. Just don't lie about what got saved.
 
 ### When the day rolls over while the app is open
@@ -385,6 +389,8 @@ New tasks default to **Once**, which has no control at all — so the create for
 | Monthly | A 7×5 grid of numbered cells, 1–31, single-select. One tap, no keyboard. |
 | Yearly | Native `<input type="date">` with the year ignored. Zero custom code and it gives the native iOS wheel. |
 
+Weekly, Monthly and Yearly start with nothing selected, and submitting without a choice says what's missing. The client can't preselect today's date, because it never works out "today". Each kind remembers its own choice while the form is open, so a mis-tapped chip loses nothing.
+
 **Short months:** a task set to the 31st fires on the last day of any month that's shorter — Feb 28, or 29 in a leap year. The picker still offers 29–31. Clamping rather than skipping, because missing a monthly task entirely for the sake of a calendar technicality is the wrong behavior for a checklist.
 
 The same applies to the Yearly control, where the native date input will happily let me pick Feb 29. Left alone that's a task recurring every four years; instead it fires on Feb 29 in leap years and clamps to Feb 28 in common ones.
@@ -409,6 +415,8 @@ The same applies to the Yearly control, where the native date input will happily
 | POST | `/api/auth/logout` | Clear the session cookie |
 
 Due calculation runs on the server so the client never has to reason about dates. Responses include the logical date they were computed for, so the client can tell when its view has gone stale — by comparing a **newly fetched** logical date against the previously fetched one, never by computing "today" locally. Computing it locally would need the Pacific timezone and the 4am rule on the client, which is exactly the thing this arrangement avoids.
+
+`GET /api/tasks` returns `{ logicalDate, tasks }`, so Manage can tell a current deferral from one that has passed. Completing and unchecking return `{ logicalDate }`, the day they were applied to. The other task writes return the task. Invalid bodies get a 400; unknown task IDs get a 404.
 
 All API responses send `Cache-Control: no-store`. A cached checklist is a wrong checklist, and it would fail in the most confusing possible way — showing yesterday's state with no indication anything is off.
 

@@ -15,5 +15,5 @@
     "noUnusedParameters": true,
     "skipLibCheck": true
   },
-  "include": ["vite.config.ts", "api", "server", "scripts"]
+  "include": ["vite.config.ts", "drizzle.config.ts", "api", "server", "scripts"]
 }
