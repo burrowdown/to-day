@@ -1,5 +1,6 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { CookieOptions, Request, RequestHandler, Response } from 'express';
+import { env } from './env.ts';
 
 const SESSION_COOKIE = 'session';
 const STATE_COOKIE = 'oauth_state';
@@ -9,14 +10,6 @@ const GITHUB_TIMEOUT_MS = 10_000;
 
 const sessionCookie: CookieOptions = { httpOnly: true, secure: true, sameSite: 'lax', path: '/' };
 const stateCookie: CookieOptions = { ...sessionCookie, path: '/api/auth' };
-
-// Read per request and throw when blank, so a missing variable is a 500 rather
-// than a session signed with an empty key or an allowlist that matches nothing.
-function env(name: string): string {
-  const value = process.env[name];
-  if (!value) throw new Error(`${name} is not set`);
-  return value;
-}
 
 function safeEqual(a: string, b: string): boolean {
   const left = Buffer.from(a);

@@ -13,7 +13,7 @@ Written as a spec rather than code because there's no repo scaffold yet. Every r
 type LogicalDate = string & { readonly __brand: 'LogicalDate' };
 
 // The logical date for an instant: Pacific, shifted back by dayStartHour (4).
-logicalDate(instant: DateTime): LogicalDate
+logicalDate(instant: Date): LogicalDate
 
 // Where the schedule last came due. See planning.md for the two families.
 lastOccurrence(
@@ -36,6 +36,8 @@ describeFrequency(freq: Frequency): string
 ```
 
 Luxon is an implementation detail *inside* these functions. It shouldn't appear in any signature, and no Luxon object should ever be returned — see 15.4.
+
+Sections 8.9–8.13, 9 and 11.1 need a database. They run against PGlite, an in-memory Postgres, in `server/tasks.db.test.ts`.
 
 ## Reference dates
 
