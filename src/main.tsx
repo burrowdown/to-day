@@ -1,16 +1,13 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App.tsx';
 import './index.css';
-
-// Fail straight away when offline. The default would hold the change and send it
-// later, and nothing here should look saved when it isn't.
-const queryClient = new QueryClient({ defaultOptions: { mutations: { networkMode: 'always' } } });
+import { createQueryClient } from './query-client.ts';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <QueryClientProvider client={createQueryClient()}>
       <App />
     </QueryClientProvider>
   </StrictMode>,

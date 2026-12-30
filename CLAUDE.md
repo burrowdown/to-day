@@ -26,6 +26,7 @@ Use Node 24, the version pinned in package.json and the newest Vercel supported 
 - `server/schema.ts`: the Drizzle tables. Generated migrations go in `drizzle/`; don't edit one that has been applied.
 - `server/due.ts`: the due engine. `server/tasks.ts`: the task routes.
 - `scripts/dev-server.ts`: local-only entry point for the API. `app.listen()` belongs here, never in `api/`.
+- `src/today.ts`: today's list on the client: held order, optimistic checks, tabs. No React in it, so it's tested without a browser.
 - `src/`: the React client. It may import types from `server/`, never code. Shared form styles are in `src/controls.module.css`.
 
 A new server folder also has to be added to `include` in `tsconfig.node.json`, or the build won't typecheck it, and to `--watch-path` in the `dev:api` script.

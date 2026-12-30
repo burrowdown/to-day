@@ -1,20 +1,15 @@
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import type { Frequency } from '../server/frequency.ts';
+import { request } from './api.ts';
+import { CATEGORIES, type Category } from './categories.ts';
 import controls from './controls.module.css';
-import { describeFrequency } from './describe-frequency.ts';
 import { draftToFrequency, newDraft } from './frequency-draft.ts';
 import { FrequencyPicker } from './FrequencyPicker.tsx';
 import styles from './TaskForm.module.css';
+import { todayQuery } from './today.ts';
 
-const CATEGORIES = [
-  ['body', 'Body'],
-  ['brain', 'Brain'],
-  ['fun', 'Fun'],
-] as const;
-
-type Category = (typeof CATEGORIES)[number][0];
-type NewTask = { title: string; category: Category; frequency: Frequency };
+export type NewTask = { title: string; category: Category; frequency: Frequency };
 
 const MISSING_FREQUENCY: Record<Frequency['kind'], string> = {
   once: '',
@@ -24,29 +19,26 @@ const MISSING_FREQUENCY: Record<Frequency['kind'], string> = {
   annually: 'Pick a date.',
 };
 
-async function createTask(task: NewTask): Promise<NewTask> {
-  const res = await fetch('/api/tasks', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(task),
-  });
-  if (!res.ok) throw new Error(`creating a task returned ${res.status}`);
-  return res.json();
-}
+type Props = {
+  /** Selected to begin with: the category of the tab the form was opened from. */
+  category: Category | null;
+  onAdded: (task: NewTask) => void;
+  onCancel: () => void;
+};
 
-export function TaskForm() {
+export function TaskForm({ category: initialCategory, onAdded, onCancel }: Props) {
+  const queryClient = useQueryClient();
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState<Category | null>(null);
+  const [category, setCategory] = useState(initialCategory);
   const [draft, setDraft] = useState(newDraft);
   const [submitted, setSubmitted] = useState(false);
 
   const create = useMutation({
-    mutationFn: createTask,
-    onSuccess: () => {
-      setTitle('');
-      setCategory(null);
-      setDraft(newDraft);
-      setSubmitted(false);
+    mutationFn: (task: NewTask) => request<NewTask>('POST', '/tasks', task),
+    onSuccess: async (task) => {
+      // Wait for the list, so the task is there when the form closes.
+      await queryClient.invalidateQueries({ queryKey: todayQuery.queryKey });
+      onAdded(task);
     },
   });
 
@@ -84,7 +76,7 @@ export function TaskForm() {
       <fieldset className={controls.group}>
         <legend>Category</legend>
         <div className={styles.categories}>
-          {CATEGORIES.map(([value, label]) => (
+          {CATEGORIES.map(({ value, label }) => (
             <label key={value} className={controls.chip}>
               <input
                 type="radio"
@@ -100,14 +92,17 @@ export function TaskForm() {
 
       <FrequencyPicker draft={draft} onChange={setDraft} />
 
-      <button className="button" type="submit" disabled={create.isPending}>
-        Add task
-      </button>
+      <div className={styles.actions}>
+        <button className="button" type="submit" disabled={create.isPending}>
+          Add task
+        </button>
+        <button className="button" type="button" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
       <p role="status" className={shownProblem || create.isError ? 'bad' : undefined}>
         {shownProblem}
         {create.isError && 'Couldn’t save the task. Try again.'}
-        {create.isSuccess &&
-          `Added “${create.data.title}”: ${describeFrequency(create.data.frequency)}`}
       </p>
     </form>
   );

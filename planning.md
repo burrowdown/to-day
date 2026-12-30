@@ -86,7 +86,7 @@ Luxon over the alternatives because it takes its timezone data from `Intl` (so t
 **TanStack Query** for client data: optimistic updates with rollback, refetch when the tab becomes visible, and a cache that outlives screen changes. Two things it doesn't do for us:
 
 - By default it *pauses* mutations while offline and sends them on reconnect, which is the background sync this version rules out. Mutations need `networkMode: 'always'` so they fail and revert immediately.
-- It doesn't know about the held list order. A same-day refetch returns completed tasks sorted to the bottom, so the order has to be kept separately, in app-level state, and reset only when `logicalDate` changes.
+- It doesn't know about the held list order. A same-day refetch returns completed tasks sorted to the bottom, so `holdOrder` in `src/today.ts` puts each response into the order already on screen, unless `logicalDate` has changed. The held order lives in the query's cached data, which lasts until the browser tab is closed or reloaded.
 
 **CSS Modules** for styling, plus a small global file for colors and spacing. Built into Vite, so not actually a dependency.
 
@@ -346,6 +346,8 @@ The state a working checklist app spends most of its time in, so it shouldn't be
 ### When a request fails
 
 The app is online-only, on a phone, which means requests will fail sometimes — a basement, a walk, a dead spot. The dangerous version of this is an optimistic checkbox that ticks, fails to save, and leaves me believing I did something I didn't. A checklist that silently loses a check is worse than one that admits it.
+
+The cached list changes only when the server confirms. A tap that's still being saved is drawn over the top, so when it fails the row falls back to the last confirmed state and nothing has to be undone. Taps on the same task are sent one at a time, in order. A save that gets no answer in 10 seconds counts as failed.
 
 So: check optimistically, because waiting on a round trip for every tap would feel awful, but on failure revert the checkbox and show a plain inline message. No retry queue, no background sync — that's the offline support this version deliberately doesn't have. Just don't lie about what got saved.
 

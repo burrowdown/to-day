@@ -1,0 +1,44 @@
+.row {
+  display: flex;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Full row height, so the whole left edge is a target for the thumb. */
+.check {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  min-height: 56px;
+  margin-left: -0.75rem;
+  cursor: pointer;
+}
+
+.check input {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--fg);
+}
+
+.row > div {
+  min-width: 0;
+  padding: 0.5rem 0;
+  overflow-wrap: anywhere;
+}
+
+.frequency {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.completed .title {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.error {
+  margin: 0;
+  font-size: 0.875rem;
+}
