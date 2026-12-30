@@ -11,8 +11,7 @@ import { category, completions, tasks } from './schema.ts';
 export const createTaskSchema = z.object({
   title: z.string().trim().min(1),
   category: z.enum(category.enumValues),
-  // Phase 4 only. Remove the refinement once the due engine handles every kind.
-  frequency: frequencySchema.refine(({ kind }) => kind === 'everyNDays', 'Not supported yet'),
+  frequency: frequencySchema,
   startDate: logicalDateSchema.optional(),
 });
 

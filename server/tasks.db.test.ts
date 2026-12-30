@@ -10,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { app } from '../api/index.ts';
 import { createSessionToken } from './auth.ts';
 import type { ListItem } from './due.ts';
-import type { LogicalDate } from './logical-date.ts';
+import type { Frequency } from './frequency.ts';
 import { completions, tasks, type Task } from './schema.ts';
 
 const client = new PGlite();
@@ -71,28 +71,15 @@ async function call(method: string, path: string, body?: unknown) {
   return { status: res.status, body: json, headers: res.headers };
 }
 
-async function create(title: string): Promise<Task> {
+async function create(
+  title: string,
+  frequency: Frequency = { kind: 'everyNDays', n: 1 },
+): Promise<Task> {
   // PGlite's now() reads the frozen clock, so tick it or every createdAt ties.
   vi.advanceTimersByTime(1000);
-  const body = { title, category: 'body', frequency: { kind: 'everyNDays', n: 1 } };
-  const res = await call('POST', '', body);
+  const res = await call('POST', '', { title, category: 'body', frequency });
   expect(res.status).toBe(201);
   return res.body;
-}
-
-/** The API doesn't accept one-offs until phase 5, so this inserts one directly. */
-async function insertOnce(archivedAt: Date | null = null) {
-  const [task] = await db
-    .insert(tasks)
-    .values({
-      title: 'once',
-      category: 'fun',
-      frequency: { kind: 'once' },
-      startDate: '2026-07-31' as LogicalDate,
-      archivedAt,
-    })
-    .returning();
-  return task!;
 }
 
 const complete = (id: string) => call('POST', `/${id}/complete`);
@@ -123,6 +110,33 @@ describe('creating', () => {
   it('defaults startDate to the logical date, not the calendar date', async () => {
     vi.setSystemTime('2026-08-01T01:30:00-07:00');
     expect((await create('a')).startDate).toBe('2026-07-31');
+  });
+});
+
+describe('frequencies', () => {
+  // Today is Friday 2026-07-31, and so is every startDate.
+  it.each<[Frequency, string[]]>([
+    [{ kind: 'once' }, ['a']],
+    [{ kind: 'everyNDays', n: 3 }, ['a']],
+    [{ kind: 'weekly', days: [5] }, ['a']],
+    [{ kind: 'weekly', days: [4] }, []],
+    [{ kind: 'monthly', day: 31 }, ['a']],
+    [{ kind: 'monthly', day: 30 }, []],
+    [{ kind: 'annually', month: 7, day: 31 }, ['a']],
+    [{ kind: 'annually', month: 7, day: 30 }, []],
+  ])('stores %o and lists it only when due', async (frequency, expected) => {
+    expect((await create('a', frequency)).frequency).toEqual(frequency);
+    expect(await todayTitles()).toEqual(expected);
+  });
+
+  it('12.1 changing the schedule keeps the completion', async () => {
+    const { id } = await create('a');
+    await complete(id);
+    await call('PATCH', `/${id}`, { frequency: { kind: 'weekly', days: [5] } });
+    vi.setSystemTime('2026-08-06T12:00:00-07:00');
+    expect(await todayTitles()).toEqual([]);
+    vi.setSystemTime('2026-08-07T12:00:00-07:00');
+    expect(await todayTitles()).toEqual(['a']);
   });
 });
 
@@ -186,23 +200,27 @@ describe('completing', () => {
 });
 
 describe('one-offs', () => {
-  it('8.3 completing archives it but keeps it on the list for the day', async () => {
-    const { id } = await insertOnce();
+  it('8.3 and 8.4 completing archives it but keeps it on the list for the day', async () => {
+    const { id } = await create('once', { kind: 'once' });
     await complete(id);
     expect(await isArchived(id)).toBe(true);
     expect(await todayTitles()).toEqual(['once✓']);
+    vi.setSystemTime('2026-08-01T12:00:00-07:00');
+    expect(await todayTitles()).toEqual([]);
   });
 
   it('unchecking brings it back from the archive', async () => {
-    const { id } = await insertOnce();
+    const { id } = await create('once', { kind: 'once' });
     await complete(id);
     await uncheck(id);
     expect(await isArchived(id)).toBe(false);
     expect(await completedDates(id)).toEqual([]);
+    expect(await todayTitles()).toEqual(['once']);
   });
 
   it('unchecking one that was not completed today leaves it archived', async () => {
-    const { id } = await insertOnce(new Date());
+    const { id } = await create('once', { kind: 'once' });
+    await call('POST', `/${id}/archive`);
     await uncheck(id);
     expect(await isArchived(id)).toBe(true);
   });
@@ -297,8 +315,8 @@ describe('errors', () => {
     ['malformed JSON', '{bad'],
     ['no body', undefined],
     [
-      'a frequency the due engine lacks',
-      { title: 'x', category: 'body', frequency: { kind: 'once' } },
+      'an invalid frequency',
+      { title: 'x', category: 'body', frequency: { kind: 'weekly', days: [] } },
     ],
   ])('creating with %s is a 400', async (_name, body) => {
     expect((await call('POST', '', body)).status).toBe(400);
