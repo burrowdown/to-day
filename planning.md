@@ -61,6 +61,8 @@ The main tradeoff: Vercel functions can't hold state between requests and have a
 4. Every route checks the cookie except `/api/auth/login` and `/api/auth/callback`, which can't — the gate is middleware with those two exempted, rather than a check remembered per handler.
 5. `POST /api/auth/logout` clears it.
 
+A failed callback (bad `state`, cancelled, wrong account, GitHub error) redirects to `/?signin=failed`, and the sign-in screen shows one line saying it didn't work. The reason is only logged.
+
 The `state` parameter isn't optional decoration — it's what stops an attacker from completing an OAuth flow in my browser with their code. And `SameSite=Lax` is what keeps the state-changing routes safe from cross-site requests, which is why there's no separate CSRF token scheme.
 
 No user table needed. There is one user and it's me.
@@ -161,7 +163,9 @@ This is also why the Express app is defined in a module that merely gets re-expo
 
 ### Environment variables
 
-Set in Vercel project settings, per environment: the Neon connection string, GitHub OAuth client ID and secret, a session-cookie signing secret, and my GitHub user ID for the allowlist check.
+Set in Vercel project settings, per environment: the Neon connection string, GitHub OAuth client ID and secret, a session-cookie signing secret, and my GitHub user ID for the allowlist check. The auth ones are `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `SESSION_SECRET` and `GITHUB_ALLOWED_USER_ID`.
+
+Local dev uses a separate GitHub OAuth app, since each app has one callback URL: `http://localhost:5173/api/auth/callback`. `npm run dev` loads `.env.local`.
 
 **None of these may be named with a `VITE_` prefix.** Vite inlines any `VITE_`-prefixed variable into the client bundle as plain text, so a mistyped name here doesn't fail — it silently publishes the database password to anyone who views source. Frontend and backend variables share one Vercel project, which is exactly the arrangement where this mistake happens.
 

@@ -1,22 +1,26 @@
 import express from 'express';
+import { callback, login, logout, requireSession } from '../server/auth.ts';
 
 export const app = express();
 
+// A cached checklist is a wrong checklist.
+app.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+
+// The only two routes that work signed out. Everything registered below
+// requireSession is gated, including the 404.
+app.get('/api/auth/login', login);
+app.get('/api/auth/callback', callback);
+app.use(requireSession);
+
 app.use(express.json());
+
+app.post('/api/auth/logout', logout);
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, node: process.version, tz: process.env.TZ ?? null });
-});
-
-// The spike's real question: Vercel rewrites /api/(.*) to this one function, and
-// Express has to still see the caller's path. If this echoes back /api/echo/deep/path
-// rather than /api, the single-function-plus-router architecture works.
-app.get('/api/echo/*splat', (req, res) => {
-  res.json({ seenByExpress: req.originalUrl });
-});
-
-app.get('/api/boom', () => {
-  throw new Error('intentional');
 });
 
 app.use((_req, res) => {
