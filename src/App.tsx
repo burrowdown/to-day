@@ -1,56 +1,61 @@
 import { useEffect, useState } from 'react';
 
-type Health = { ok: boolean; node: string; tz: string | null };
-type Echo = { seenByExpress: string };
+type Status = 'loading' | 'signedOut' | 'signedIn' | 'error';
 
 export function App() {
-  const [health, setHealth] = useState<Health | null>(null);
-  const [echo, setEcho] = useState<Echo | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [status, setStatus] = useState<Status>('loading');
+  const [signOutFailed, setSignOutFailed] = useState(false);
 
+  // /api/health stands in until /api/tasks/today exists: any gated route says
+  // whether the session is good.
   useEffect(() => {
-    Promise.all([
-      fetch('/api/health').then((r) => r.json()),
-      fetch('/api/echo/deep/path').then((r) => r.json()),
-    ])
-      .then(([h, e]) => {
-        setHealth(h);
-        setEcho(e);
-      })
-      .catch((e: unknown) => setError(String(e)));
+    fetch('/api/health')
+      .then((res) => setStatus(res.ok ? 'signedIn' : res.status === 401 ? 'signedOut' : 'error'))
+      .catch(() => setStatus('error'));
   }, []);
+
+  async function signOut() {
+    setSignOutFailed(false);
+    try {
+      const res = await fetch('/api/auth/logout', { method: 'POST' });
+      // 401 means the session had already ended.
+      if (!res.ok && res.status !== 401) throw new Error(`logout returned ${res.status}`);
+      window.history.replaceState(null, '', '/');
+      setStatus('signedOut');
+    } catch {
+      setSignOutFailed(true);
+    }
+  }
+
+  if (status === 'loading') return null;
+
+  if (status === 'error') {
+    return (
+      <main>
+        <p className="bad">Can&apos;t reach the server. Reload to try again.</p>
+      </main>
+    );
+  }
+
+  if (status === 'signedOut') {
+    const failed = new URLSearchParams(window.location.search).get('signin') === 'failed';
+    return (
+      <main className="signed-out">
+        {failed && <p className="bad">Sign-in didn&apos;t work. Try again.</p>}
+        <a className="button" href="/api/auth/login">
+          Sign in with GitHub
+        </a>
+      </main>
+    );
+  }
 
   return (
     <main>
       <h1>to-day</h1>
-      <p className="sub">Deployment spike — proving the shape before building on it.</p>
-
-      {error && <p className="bad">API unreachable: {error}</p>}
-
-      <ul className="checks">
-        <li>
-          <span className={health?.ok ? 'ok' : 'pending'}>{health?.ok ? '✓' : '·'}</span>
-          Express function responds
-          {health && <code>node {health.node}</code>}
-        </li>
-        <li>
-          <span className={echo?.seenByExpress === '/api/echo/deep/path' ? 'ok' : 'pending'}>
-            {echo ? (echo.seenByExpress === '/api/echo/deep/path' ? '✓' : '✗') : '·'}
-          </span>
-          Original path reaches the router
-          {echo && <code>{echo.seenByExpress}</code>}
-        </li>
-        <li>
-          <span className="ok">✓</span>
-          SPA deep link served
-          <code>{window.location.pathname}</code>
-        </li>
-      </ul>
-
-      <p className="hint">
-        Visit <a href="/some/deep/link">/some/deep/link</a> directly. If it renders this page
-        instead of a 404, the SPA fallback works and doesn&apos;t eat <code>/api</code>.
-      </p>
+      {signOutFailed && <p className="bad">Couldn&apos;t sign out. Try again.</p>}
+      <button className="button" type="button" onClick={signOut}>
+        Sign out
+      </button>
     </main>
   );
 }

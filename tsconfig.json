@@ -1,4 +1,7 @@
 {
+  // For Vercel, which reads this file when it compiles api/. Without it, imports
+  // ending in .ts could reach production unrewritten.
+  "compilerOptions": { "rewriteRelativeImportExtensions": true },
   "files": [],
   "references": [{ "path": "./tsconfig.app.json" }, { "path": "./tsconfig.node.json" }]
 }

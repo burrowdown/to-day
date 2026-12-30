@@ -20,6 +20,7 @@ Use Node 24, the version pinned in package.json and the newest Vercel supported 
 ## Layout
 
 - `api/index.ts`: the single Express app, deployed as one Vercel function. Vercel turns other files in `api/` into live endpoints, so put server modules elsewhere.
+- `server/`: server modules imported by `api/index.ts`, with their tests.
 - `scripts/dev-server.ts`: local-only entry point for the API. `app.listen()` belongs here, never in `api/`.
 - `src/`: the React client.
 

@@ -11,7 +11,9 @@ npm install
 npm run dev          # Vite on :5173, Express on :3001, proxied
 ```
 
-`npm run build` typechecks and builds. There is no `vercel dev` — it's slow and mishandles the SPA rewrite, so the API runs as a plain Node process instead. Node 24 strips TypeScript natively, so `api/dev.ts` runs without a build step or a loader.
+`npm run dev` needs a `.env.local`; the variables are listed under "Environment variables" in planning.md.
+
+`npm run build` typechecks and builds. There is no `vercel dev` — it's slow and mishandles the SPA rewrite, so the API runs as a plain Node process instead. Node 24 strips TypeScript natively, so `scripts/dev-server.ts` runs without a build step or a loader.
 
 ## Deployment spike
 
@@ -28,9 +30,9 @@ Before building anything real, the riskiest structural assumption was checked: t
 
 The second row is the load-bearing one. `vercel.json` rewrites every `/api/*` request to one function, and the whole single-function-plus-Express-router design depends on Express still seeing the caller's path rather than the rewrite target.
 
-**Still to confirm on Vercel itself**, since local proxying is not the same code path: that the rewrite behaves identically deployed, and that `process.env.TZ` is `UTC` in the function (it's unset locally, which is exactly the split the plan warns about). `/api/health` reports both.
+Confirmed on Vercel too: the deployed function sees the original path, and its `TZ` is UTC. The spike's test routes have since been removed, and `/api/health` now needs a session.
 
-**One known local wrinkle:** `node --watch` fails with `EMFILE` under a restricted sandbox even though the descriptor limit is enormous — the filesystem-watch syscalls are what's blocked. It should be fine in a normal shell; if it isn't, `npm run dev:api` without `--watch-path` or a plain `node api/dev.ts` both work.
+**One known local wrinkle:** `node --watch` fails with `EMFILE` under a restricted sandbox even though the descriptor limit is enormous — the filesystem-watch syscalls are what's blocked. It should be fine in a normal shell; if it isn't, `npm run dev:api` without `--watch-path` or a plain `node --env-file=.env.local scripts/dev-server.ts` both work.
 
 ## TODO
 
