@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { TaskForm } from './TaskForm.tsx';
 
 type Status = 'loading' | 'signedOut' | 'signedIn' | 'error';
 
@@ -6,7 +7,7 @@ export function App() {
   const [status, setStatus] = useState<Status>('loading');
   const [signOutFailed, setSignOutFailed] = useState(false);
 
-  // /api/health stands in until /api/tasks/today exists: any gated route says
+  // /api/health stands in until this screen loads the list: any gated route says
   // whether the session is good.
   useEffect(() => {
     fetch('/api/health')
@@ -52,6 +53,7 @@ export function App() {
   return (
     <main>
       <h1>to-day</h1>
+      <TaskForm />
       {signOutFailed && <p className="bad">Couldn&apos;t sign out. Try again.</p>}
       <button className="button" type="button" onClick={signOut}>
         Sign out

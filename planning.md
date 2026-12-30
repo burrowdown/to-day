@@ -387,6 +387,8 @@ New tasks default to **Once**, which has no control at all — so the create for
 | Monthly | A 7×5 grid of numbered cells, 1–31, single-select. One tap, no keyboard. |
 | Yearly | Native `<input type="date">` with the year ignored. Zero custom code and it gives the native iOS wheel. |
 
+Weekly, Monthly and Yearly start with nothing selected, and submitting without a choice says what's missing. The client can't preselect today's date, because it never works out "today". Each kind remembers its own choice while the form is open, so a mis-tapped chip loses nothing.
+
 **Short months:** a task set to the 31st fires on the last day of any month that's shorter — Feb 28, or 29 in a leap year. The picker still offers 29–31. Clamping rather than skipping, because missing a monthly task entirely for the sake of a calendar technicality is the wrong behavior for a checklist.
 
 The same applies to the Yearly control, where the native date input will happily let me pick Feb 29. Left alone that's a task recurring every four years; instead it fires on Feb 29 in leap years and clamps to Feb 28 in common ones.

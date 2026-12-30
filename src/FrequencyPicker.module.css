@@ -1,0 +1,55 @@
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+
+.kinds > * {
+  flex: auto;
+  padding: 0 0.25rem;
+}
+
+.sevenColumns {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(44px, 1fr));
+  gap: 4px;
+}
+
+.circle {
+  justify-self: center;
+  width: 44px;
+  border-radius: 50%;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+/* The - and + buttons replace the browser's own small arrows. */
+.stepper input {
+  width: 4.5rem;
+  text-align: center;
+  appearance: textfield;
+}
+
+.stepper input::-webkit-inner-spin-button {
+  appearance: none;
+}
+
+.step {
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 1.25rem;
+  cursor: pointer;
+  /* Stops quick repeated taps from zooming the page. */
+  touch-action: manipulation;
+}
