@@ -1,44 +1,65 @@
-.row {
+.card {
   display: flex;
-  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+  border: 1px solid var(--tint);
+  border-radius: var(--radius);
+  background: var(--tint);
 }
 
-/* Full row height, so the whole left edge is a target for the thumb. */
+.card:has(:checked) {
+  border-color: var(--line);
+  background: transparent;
+}
+
+/* Full card height, so the whole left edge is a target for the thumb. */
 .check {
   display: flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 48px;
+  width: 52px;
   min-height: 56px;
-  margin-left: -0.75rem;
   cursor: pointer;
 }
 
 .check input {
-  width: 24px;
-  height: 24px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
   margin: 0;
-  accent-color: var(--fg);
+  appearance: none;
+  border: 2px solid var(--tone);
+  border-radius: var(--radius);
+  cursor: pointer;
 }
 
-.row > div {
+.check input:checked {
+  background: var(--tone);
+}
+
+/* A check mark: two sides of a rectangle, turned. */
+.check input:checked::after {
+  content: '';
+  width: 7px;
+  height: 12px;
+  margin-top: -3px;
+  border: solid var(--on-tone);
+  border-width: 0 3px 3px 0;
+  transform: rotate(45deg);
+}
+
+.check input:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.card > div {
+  flex: 1;
   min-width: 0;
-  padding: 0.5rem 0;
-  overflow-wrap: anywhere;
-}
-
-.frequency {
-  color: var(--muted);
-  font-size: 0.875rem;
-}
-
-.completed .title {
-  color: var(--muted);
-  text-decoration: line-through;
 }
 
 .error {
-  margin: 0;
+  margin: 0 0 0.5rem;
   font-size: 0.875rem;
 }

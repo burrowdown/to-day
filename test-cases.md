@@ -407,6 +407,10 @@ Completion history survives edits, which means a changed schedule is immediately
 | 12.4 | Any task, `startDate` moved to a future date | Not due, regardless of history |
 | 12.5 | `everyNDays` n=3 completed 2026-07-30, changed to n=7 | Next due 2026-08-06, recalculated from the existing completion |
 | 12.7 | Editing title only | Due state and completion history unchanged |
+| 12.8 | `once` completed today (so auto-archived), changed to daily | No longer archived; still shown complete today, and due tomorrow |
+| 12.9 | Daily, completed yesterday, changed to `once` today | Due today. Without moving `startDate` to today, the old completion would count as finishing the one-off |
+| 12.10 | Daily, completed today, changed to `once` | Archived, as if completed as a one-off; gone tomorrow. Unchecking brings it back |
+| 12.11 | `once`, archived without being completed, changed to daily | Still archived |
 
 ---
 
@@ -520,6 +524,9 @@ Its whole reason for existing is showing what today's list can't, so the cases a
 | --- | --- | --- |
 | 17.9 | Every row | Shows a human-readable frequency from `describeFrequency` — the section 16 function, not a second implementation |
 | 17.10 | Unarchive from Manage | The task returns to today's list if its schedule says it's due |
+| 17.10b | Unarchive a one-off completed last week | Back on today's list, still to do; the old completion is kept |
+| 17.10c | Unarchive a one-off completed today | The same as unchecking it: today's completion is removed, and it's still to do |
+| 17.10d | Unarchive a daily task completed today | Still shown complete today |
 | 17.11 | Any row | No checkbox is rendered anywhere on this screen |
 | 17.12 | Grouping | By category, and consistent with which tab each task appears in |
 

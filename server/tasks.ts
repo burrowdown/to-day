@@ -4,8 +4,8 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import { getDb } from './db.ts';
 import { todayList } from './due.ts';
-import { frequencySchema } from './frequency.ts';
-import { logicalDate, logicalDateSchema } from './logical-date.ts';
+import { frequencySchema, type Frequency } from './frequency.ts';
+import { logicalDate, logicalDateSchema, type LogicalDate } from './logical-date.ts';
 import { category, completions, tasks } from './schema.ts';
 
 export const createTaskSchema = z.object({
@@ -23,6 +23,8 @@ export const deferSchema = z.object({ deferredUntil: logicalDateSchema.nullable(
 
 const today = () => logicalDate(new Date());
 const isOnce = sql`${tasks.frequency}->>'kind' = 'once'`;
+const completedOn = (id: string, date: LogicalDate) =>
+  and(eq(completions.taskId, id), eq(completions.completedOn, date));
 // The id settles ties, so the order never varies between requests.
 const displayOrder = [asc(tasks.sortOrder), asc(tasks.createdAt), asc(tasks.id)];
 
@@ -81,8 +83,37 @@ tasksRouter.post('/', async (req, res) => {
 });
 
 tasksRouter.patch('/:id', async (req, res) => {
-  await updateTask(req.params.id, updateTaskSchema.parse(req.body), res);
+  const changes = updateTaskSchema.parse(req.body);
+  const { id } = req.params;
+  // A startDate in the request wins over the one worked out here.
+  await updateTask(id, { ...scheduleChange(id, changes.frequency), ...changes }, res);
 });
+
+/**
+ * One-offs are finished for good, and archived, by a single completion. So a task
+ * that becomes one, or stops being one, may need more than its frequency changed.
+ * Postgres evaluates these against the row as it was before the update.
+ */
+function scheduleChange(
+  id: string,
+  frequency: Frequency | undefined,
+): PgUpdateSetSource<typeof tasks> {
+  if (!frequency) return {};
+  const date = today();
+  const completedToday = exists(
+    getDb().select({ id: completions.id }).from(completions).where(completedOn(id, date)),
+  );
+  if (frequency.kind !== 'once') {
+    return {
+      archivedAt: sql`case when ${isOnce} and ${completedToday} then null else ${tasks.archivedAt} end`,
+    };
+  }
+  return {
+    // Starting today, or an earlier completion would count as finishing it.
+    startDate: sql`case when ${isOnce} then ${tasks.startDate} else greatest(${tasks.startDate}, ${date}::date) end`,
+    archivedAt: sql`case when not (${isOnce}) and ${completedToday} then coalesce(${tasks.archivedAt}, now()) else ${tasks.archivedAt} end`,
+  };
+}
 
 tasksRouter.post('/:id/archive', async (req, res) => {
   // Archiving twice keeps the original time.
@@ -90,7 +121,31 @@ tasksRouter.post('/:id/archive', async (req, res) => {
 });
 
 tasksRouter.post('/:id/unarchive', async (req, res) => {
-  await updateTask(req.params.id, { archivedAt: null }, res);
+  const { id } = req.params;
+  const db = getDb();
+  const date = today();
+  // One completion finishes a one-off, so bringing one back means it's to be done
+  // again: today's completion goes, and it starts today to outrank any earlier one.
+  const [, [task]] = await db.batch([
+    db
+      .delete(completions)
+      .where(
+        and(
+          completedOn(id, date),
+          exists(db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.id, id), isOnce))),
+        ),
+      ),
+    db
+      .update(tasks)
+      .set({
+        archivedAt: null,
+        startDate: sql`case when ${isOnce} then greatest(${tasks.startDate}, ${date}::date) else ${tasks.startDate} end`,
+      })
+      .where(eq(tasks.id, id))
+      .returning(),
+  ]);
+  if (task) res.json(task);
+  else notFound(res);
 });
 
 tasksRouter.post('/:id/defer', async (req, res) => {
@@ -128,7 +183,7 @@ tasksRouter.delete('/:id/complete', async (req, res) => {
 
   const db = getDb();
   const date = today();
-  const todaysCompletion = and(eq(completions.taskId, id), eq(completions.completedOn, date));
+  const todaysCompletion = completedOn(id, date);
   await db.batch([
     // First, while the row still exists: unchecking a one-off that wasn't
     // completed today must not bring it back from the archive.

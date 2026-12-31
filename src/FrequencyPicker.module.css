@@ -7,7 +7,8 @@
 
 .kinds > * {
   flex: auto;
-  padding: 0 0.25rem;
+  /* Tight, so all five fit in one row on a 360px screen. */
+  padding: 0 0.125rem;
 }
 
 .sevenColumns {
@@ -43,9 +44,9 @@
 .step {
   width: 44px;
   height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--button);
+  border-radius: var(--radius);
+  background: var(--button);
   color: inherit;
   font: inherit;
   font-size: 1.25rem;

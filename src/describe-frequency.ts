@@ -41,6 +41,12 @@ export function describeFrequency(frequency: Frequency): string {
   }
 }
 
+/** '2027-01-03' as 'January 3, 2027'. */
+export function describeDate(logicalDate: string): string {
+  const [year, month, day] = logicalDate.split('-').map(Number);
+  return `${MONTHS[month! - 1]} ${day}, ${year}`;
+}
+
 function describeWeekdays(days: number[]): string {
   if (days.length === 7) return 'day';
   if (days.length === 5 && !days.includes(0) && !days.includes(6)) return 'weekday';

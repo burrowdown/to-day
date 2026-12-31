@@ -3,7 +3,7 @@ export function SignIn() {
   return (
     <main className="signed-out">
       {failed && <p className="bad">Sign-in didn&apos;t work. Try again.</p>}
-      <a className="button" href="/api/auth/login">
+      <a className="button primary" href="/api/auth/login">
         Sign in with GitHub
       </a>
     </main>

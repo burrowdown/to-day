@@ -6,7 +6,7 @@ A personal daily checklist app. Single user (me), mobile first, no animation, no
 
 - Open it on my phone, see exactly what I should do today, check things off.
 - Tasks recur on flexible schedules; anything I miss rolls over instead of disappearing.
-- Four tabs: All, Body, Brain, Fun.
+- Four tabs: All, Brain, Body, Fun.
 
 ## Non-goals (v1)
 
@@ -320,15 +320,25 @@ Mobile first, no animation. Assume one thumb.
 
 ### Layout
 
-- Four tabs across the top: All, Body, Brain, Fun. Tab state lives in the URL so refresh keeps my place.
+- Four tabs across the top: All, Brain, Body, Fun. Tab state lives in the URL so refresh keeps my place.
 - Below that, a flat checklist. No nesting or indentation.
 - A single add button, and a header button through to Manage.
+
+### Colors and type
+
+- Each category has a color: Brain blue, Body green, Fun yellow. Its tab, checkboxes, Manage heading and chip in the form all use it. Everything else is neutral: charcoal or off-white, with the main buttons and the All tab in the opposite shade.
+- Red is only for errors. No task or category uses it.
+- Task cards are neutral too. Tinting them by category looked muddy in dark mode. A checked-off card loses its fill, so what's left to do stands out.
+- Every color has a light and a dark value, following the phone's setting. They're all in `src/index.css` (the other palettes tried are in [palettes.md](./palettes.md)), and `data-category` on an element switches the color for everything inside it.
+- The font is Bricolage Grotesque, served from `src/fonts/` rather than Google Fonts, so opening the app contacts nobody else. Latin characters only; anything else falls back to the system font.
 
 ### The Manage screen
 
 Today's list only shows what's due today, which means without a second surface a monthly task is editable one day in thirty, a deferred task can never be un-deferred, and an archived task can never come back. Manage is that surface.
 
-A separate screen, reached from a header button, listing **every** task grouped by category — due or not, deferred, archived. Each row shows its title and a human-readable frequency, and opens the same edit sheet as the main list. Deferred tasks show their return date; archived tasks are in a collapsed section at the bottom with an unarchive action.
+A separate screen, reached from a header button, listing **every** task grouped by category — due or not, deferred, archived. Each row shows its title and a human-readable frequency, and opens the same edit sheet as the main list. Deferred tasks show their return date; archived tasks are in a collapsed section at the bottom, most recently archived first, with an unarchive action in the edit sheet.
+
+Unarchiving a one-off means doing it again, so it also moves `startDate` to today, for the same reason as in "The edit sheet". If it was completed today, that completion is removed, exactly as if it had been unchecked.
 
 No checkboxes here. Completing things happens on today's list; this screen is for maintenance, and mixing the two is how you tap the wrong thing.
 
@@ -342,6 +352,15 @@ The state a working checklist app spends most of its time in, so it shouldn't be
 - On reload, completed tasks sink to the bottom of their tab.
 - Tapping again unchecks it (deletes today's completion row). **For a `once` task this must also clear `archivedAt`**, which completing it set. Otherwise unchecking removes it from both halves of the list union and the row vanishes mid-tap, recoverable only from Manage.
 - Tap the task title (not the checkbox) to open edit/defer/archive.
+
+### The edit sheet
+
+The add form, filled in, with defer and archive below it. Defer and archive save as soon as they're tapped, separately from the fields above, so unsaved edits to those are dropped. Archiving doesn't ask for confirmation because it can be undone from Manage. A line on the list then says what happened, since the task has often just left it. A one-off that's been checked off is already archived, so it only gets the form.
+
+**Switching to or from `once` changes more than the frequency**, because one completion finishes a one-off for good. The edit route handles it:
+
+- A task that becomes a one-off gets `startDate` set to today. Otherwise any past completion would count as finishing it, and it would vanish. If it was already completed today, it's archived.
+- A one-off completed today that starts repeating is unarchived. Otherwise it would never come back.
 
 ### When a request fails
 
@@ -379,7 +398,7 @@ Once   Every N days   Weekly   Monthly   Yearly
 [ control for the selected kind ]
 ```
 
-New tasks default to **Once**, which has no control at all — so the create form opens as just a title field and a category, and capturing a one-off thought costs zero extra taps. Recurrence is a deliberate act.
+New tasks default to **Once**, which has no control at all — so the create form opens as just a title field and a category (the current tab's, or Brain from All), and capturing a one-off thought costs zero extra taps. Recurrence is a deliberate act.
 
 | Kind | Control |
 | --- | --- |
@@ -486,6 +505,7 @@ Written down so they're choices rather than oversights.
 - "Session" in "holds its position for the rest of the session" means **until the tab is closed**, not until the next reload. A hard reload necessarily wipes in-memory React state regardless of definition — you can't hold sort order across that. What this actually settles is the softer case: navigating to Manage and back, or the tab backgrounding and returning via `visibilitychange`, must not reset the order either, since the tab was never closed. Implication for implementation: the held order has to live somewhere that survives the checklist component unmounting (app-level state, not local component state), not just be an artifact of the component never having remounted.
 - No `updatedAt` column. Nothing reads it: sorting uses `createdAt`, and history lives in `completions`.
 - `GET /api/tasks/today` returns `{ logicalDate, items: ListItem[] }`, where `ListItem = Task & { completedToday: boolean }`. `lastCompletedOn` stays on the server; only the due engine needs it.
+- One color per category, red only for errors, and Bricolage Grotesque served by the app.
 - wouter for routing, TanStack Query for client data, CSS Modules for styling. See Dependencies.
 
 ### Why `startDate` is a Postgres `date`, not `text`

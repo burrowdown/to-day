@@ -18,6 +18,26 @@ export type FrequencyDraft = {
 
 export const newDraft: FrequencyDraft = { kind: 'once', n: '1', days: [], day: null, date: '' };
 
+/** Opens the picker on a saved frequency. */
+export function frequencyToDraft(frequency: Frequency): FrequencyDraft {
+  const draft = { ...newDraft, kind: frequency.kind };
+  switch (frequency.kind) {
+    case 'once':
+      return draft;
+    case 'everyNDays':
+      return { ...draft, n: String(frequency.n) };
+    case 'weekly':
+      return { ...draft, days: frequency.days };
+    case 'monthly':
+      return { ...draft, day: frequency.day };
+    case 'annually': {
+      const [month, day] = [frequency.month, frequency.day].map((n) => String(n).padStart(2, '0'));
+      // The input needs some year. A leap year, so that Feb 29 is valid.
+      return { ...draft, date: `2028-${month}-${day}` };
+    }
+  }
+}
+
 /** Null until the selected kind has everything it needs. */
 export function draftToFrequency(draft: FrequencyDraft): Frequency | null {
   switch (draft.kind) {

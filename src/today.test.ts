@@ -18,7 +18,15 @@ const DATE = '2026-07-31';
 /** 'a' is incomplete and 'a✓' is complete. */
 function item(spec: string, category: TodayItem['category'] = 'body'): TodayItem {
   const id = spec.replace('✓', '');
-  return { id, title: id, category, frequency: { kind: 'once' }, completedToday: spec !== id };
+  return {
+    id,
+    title: id,
+    category,
+    frequency: { kind: 'once' },
+    deferredUntil: null,
+    archivedAt: null,
+    completedToday: spec !== id,
+  };
 }
 const day = (specs: string[], logicalDate = DATE) =>
   ({ logicalDate, items: specs.map((spec) => item(spec)) }) as Today;

@@ -1,15 +1,15 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { describeFrequency } from './describe-frequency.ts';
+import { TaskButton } from './TaskButton.tsx';
 import styles from './TaskRow.module.css';
 import { toggleOptions, type TodayItem } from './today.ts';
 
-type Props = { task: TodayItem; logicalDate: string; failed: boolean };
+type Props = { task: TodayItem; logicalDate: string; failed: boolean; onEdit: () => void };
 
-export function TaskRow({ task, logicalDate, failed }: Props) {
+export function TaskRow({ task, logicalDate, failed, onEdit }: Props) {
   const toggle = useMutation(toggleOptions(useQueryClient(), task.id));
 
   return (
-    <li className={styles.row}>
+    <li className={styles.card} data-category={task.category}>
       <label className={styles.check}>
         <input
           type="checkbox"
@@ -18,9 +18,8 @@ export function TaskRow({ task, logicalDate, failed }: Props) {
           onChange={(e) => toggle.mutate({ id: task.id, completed: e.target.checked, logicalDate })}
         />
       </label>
-      <div className={task.completedToday ? styles.completed : undefined}>
-        <div className={styles.title}>{task.title}</div>
-        <div className={styles.frequency}>{describeFrequency(task.frequency)}</div>
+      <div>
+        <TaskButton task={task} completed={task.completedToday} onClick={onEdit} />
         {failed && (
           <p role="alert" className={`bad ${styles.error}`}>
             Couldn&apos;t save that. Try again.

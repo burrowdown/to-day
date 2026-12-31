@@ -27,6 +27,7 @@ Use Node 24, the version pinned in package.json and the newest Vercel supported 
 - `server/due.ts`: the due engine. `server/tasks.ts`: the task routes.
 - `scripts/dev-server.ts`: local-only entry point for the API. `app.listen()` belongs here, never in `api/`.
 - `src/today.ts`: today's list on the client: held order, optimistic checks, tabs. No React in it, so it's tested without a browser.
+- `src/manage.ts`: the Manage screen's grouping, also without React.
 - `src/`: the React client. It may import types from `server/`, never code. Shared form styles are in `src/controls.module.css`.
 
 A new server folder also has to be added to `include` in `tsconfig.node.json`, or the build won't typecheck it, and to `--watch-path` in the `dev:api` script.
@@ -48,7 +49,7 @@ TypeScript, React, Vite, Express 5, Vitest, PGlite (tests only). Chosen but not 
 
 **Data**
 - Tasks are archived, never hard-deleted. Unchecking a task does delete that day's completion row.
-- Completing a `once` task sets `archivedAt`; unchecking it clears `archivedAt`.
+- Completing a `once` task sets `archivedAt`; unchecking it clears `archivedAt`. Changing a task to or from `once` can also change `startDate` and `archivedAt` (`scheduleChange` in `server/tasks.ts`).
 - Completions are unique on `(taskId, completedOn)`, and completing is idempotent.
 - Migrations are run by hand by the user. Never apply them yourself or add them to the build.
 

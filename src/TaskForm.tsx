@@ -4,12 +4,12 @@ import type { Frequency } from '../server/frequency.ts';
 import { request } from './api.ts';
 import { CATEGORIES, type Category } from './categories.ts';
 import controls from './controls.module.css';
-import { draftToFrequency, newDraft } from './frequency-draft.ts';
+import { draftToFrequency, frequencyToDraft, newDraft } from './frequency-draft.ts';
 import { FrequencyPicker } from './FrequencyPicker.tsx';
 import styles from './TaskForm.module.css';
-import { todayQuery } from './today.ts';
+import { refreshTasks, type TaskItem } from './tasks.ts';
 
-export type NewTask = { title: string; category: Category; frequency: Frequency };
+export type TaskFields = { title: string; category: Category; frequency: Frequency };
 
 const MISSING_FREQUENCY: Record<Frequency['kind'], string> = {
   once: '',
@@ -20,42 +20,47 @@ const MISSING_FREQUENCY: Record<Frequency['kind'], string> = {
 };
 
 type Props = {
-  /** Selected to begin with: the category of the tab the form was opened from. */
-  category: Category | null;
-  onAdded: (task: NewTask) => void;
+  /** Selected to begin with. */
+  category: Category;
+  /** The task to edit. Without one, the form adds a new task. */
+  task?: TaskItem;
+  onSaved: (task: TaskFields) => void;
   onCancel: () => void;
 };
 
-export function TaskForm({ category: initialCategory, onAdded, onCancel }: Props) {
+export function TaskForm({ category: initialCategory, task, onSaved, onCancel }: Props) {
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(task?.title ?? '');
   const [category, setCategory] = useState(initialCategory);
-  const [draft, setDraft] = useState(newDraft);
+  const [draft, setDraft] = useState(() => (task ? frequencyToDraft(task.frequency) : newDraft));
   const [submitted, setSubmitted] = useState(false);
 
-  const create = useMutation({
-    mutationFn: (task: NewTask) => request<NewTask>('POST', '/tasks', task),
-    onSuccess: async (task) => {
-      // Wait for the list, so the task is there when the form closes.
-      await queryClient.invalidateQueries({ queryKey: todayQuery.queryKey });
-      onAdded(task);
-    },
+  const save = useMutation({
+    mutationFn: (fields: TaskFields) =>
+      task
+        ? request<TaskFields>('PATCH', `/tasks/${task.id}`, fields)
+        : request<TaskFields>('POST', '/tasks', fields),
+    // Waits for the list, so it's up to date when the form closes.
+    onSuccess: () => refreshTasks(queryClient),
   });
 
   const frequency = draftToFrequency(draft);
   // Worked out on every render, so a message goes away once it's dealt with.
   let problem: string | null = null;
   if (!title.trim()) problem = 'Enter a title.';
-  else if (!category) problem = 'Pick a category.';
   else if (!frequency) problem = MISSING_FREQUENCY[draft.kind];
   const shownProblem = submitted ? problem : null;
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (create.isPending) return;
-    create.reset();
+    if (save.isPending) return;
+    save.reset();
     setSubmitted(true);
-    if (category && frequency && !problem) create.mutate({ title, category, frequency });
+    if (frequency && !problem) {
+      // Passed here so it's skipped if the form was closed in the meantime.
+      // Otherwise it could close a different task's sheet.
+      save.mutate({ title, category, frequency }, { onSuccess: onSaved });
+    }
   }
 
   // noValidate because the browser can't check "at least one weekday", and two
@@ -77,7 +82,7 @@ export function TaskForm({ category: initialCategory, onAdded, onCancel }: Props
         <legend>Category</legend>
         <div className={styles.categories}>
           {CATEGORIES.map(({ value, label }) => (
-            <label key={value} className={controls.chip}>
+            <label key={value} className={controls.chip} data-category={value}>
               <input
                 type="radio"
                 name="category"
@@ -93,16 +98,16 @@ export function TaskForm({ category: initialCategory, onAdded, onCancel }: Props
       <FrequencyPicker draft={draft} onChange={setDraft} />
 
       <div className={styles.actions}>
-        <button className="button" type="submit" disabled={create.isPending}>
-          Add task
+        <button className="button primary" type="submit" disabled={save.isPending}>
+          {task ? 'Save' : 'Add task'}
         </button>
         <button className="button" type="button" onClick={onCancel}>
           Cancel
         </button>
       </div>
-      <p role="status" className={shownProblem || create.isError ? 'bad' : undefined}>
+      <p role="status" className={shownProblem || save.isError ? 'bad' : undefined}>
         {shownProblem}
-        {create.isError && 'Couldn’t save the task. Try again.'}
+        {save.isError && 'Couldn’t save the task. Try again.'}
       </p>
     </form>
   );
