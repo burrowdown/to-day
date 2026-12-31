@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { describeFrequency } from './describe-frequency.ts';
+import { TaskButton } from './TaskButton.tsx';
 import styles from './TaskRow.module.css';
 import { toggleOptions, type TodayItem } from './today.ts';
 
@@ -18,11 +18,8 @@ export function TaskRow({ task, logicalDate, failed, onEdit }: Props) {
           onChange={(e) => toggle.mutate({ id: task.id, completed: e.target.checked, logicalDate })}
         />
       </label>
-      <div className={task.completedToday ? styles.completed : undefined}>
-        <button type="button" className={styles.edit} aria-haspopup="dialog" onClick={onEdit}>
-          <span className={styles.title}>{task.title}</span>
-          <span className={styles.frequency}>{describeFrequency(task.frequency)}</span>
-        </button>
+      <div>
+        <TaskButton task={task} completed={task.completedToday} onClick={onEdit} />
         {failed && (
           <p role="alert" className={`bad ${styles.error}`}>
             Couldn&apos;t save that. Try again.

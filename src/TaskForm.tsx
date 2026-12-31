@@ -7,7 +7,7 @@ import controls from './controls.module.css';
 import { draftToFrequency, frequencyToDraft, newDraft } from './frequency-draft.ts';
 import { FrequencyPicker } from './FrequencyPicker.tsx';
 import styles from './TaskForm.module.css';
-import { todayQuery, type TodayItem } from './today.ts';
+import { refreshTasks, type TaskItem } from './tasks.ts';
 
 export type TaskFields = { title: string; category: Category; frequency: Frequency };
 
@@ -23,7 +23,7 @@ type Props = {
   /** Selected to begin with: the category of the tab the form was opened from. */
   category: Category | null;
   /** The task to edit. Without one, the form adds a new task. */
-  task?: TodayItem;
+  task?: TaskItem;
   onSaved: (task: TaskFields) => void;
   onCancel: () => void;
 };
@@ -40,8 +40,8 @@ export function TaskForm({ category: initialCategory, task, onSaved, onCancel }:
       task
         ? request<TaskFields>('PATCH', `/tasks/${task.id}`, fields)
         : request<TaskFields>('POST', '/tasks', fields),
-    // Wait for the list, so it's up to date when the form closes.
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: todayQuery.queryKey }),
+    // Waits for the list, so it's up to date when the form closes.
+    onSuccess: () => refreshTasks(queryClient),
   });
 
   const frequency = draftToFrequency(draft);

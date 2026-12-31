@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Redirect, useLocation } from 'wouter';
-import { TABS } from './categories.ts';
+import { MANAGE_PATH, TABS } from './categories.ts';
+import { ManageScreen } from './ManageScreen.tsx';
 import { isSignedOut } from './query-client.ts';
 import { SignIn } from './SignIn.tsx';
 import { todayQuery } from './today.ts';
@@ -25,6 +26,7 @@ export function App() {
     );
   }
 
+  if (path === MANAGE_PATH) return <ManageScreen />;
   if (!tab) return <Redirect to="/" replace />;
 
   return <TodayScreen today={today.data} tab={tab} refreshFailed={today.isRefetchError} />;

@@ -306,6 +306,36 @@ describe('editing', () => {
     expect(await todayTitles()).toEqual(['a']);
   });
 
+  it('17.10b unarchiving a one-off completed earlier makes it due again', async () => {
+    const { id } = await create('a', { kind: 'once' });
+    await complete(id);
+    vi.setSystemTime('2026-08-07T12:00:00-07:00');
+    const res = await call('POST', `/${id}/unarchive`);
+    expect(res.body).toMatchObject({ id, archivedAt: null });
+    expect(await todayTitles()).toEqual(['a']);
+    expect(await completedDates(id)).toEqual(['2026-07-31']);
+  });
+
+  it('17.10c unarchiving a one-off completed today unchecks it', async () => {
+    const { id } = await create('a', { kind: 'once' });
+    const other = await create('b', { kind: 'once' });
+    await complete(id);
+    await complete(other.id);
+    await call('POST', `/${id}/unarchive`);
+    expect(await todayTitles()).toEqual(['a', 'b✓']);
+    expect(await completedDates(id)).toEqual([]);
+  });
+
+  it('17.10d unarchiving a repeating task leaves its completion and startDate alone', async () => {
+    const { id, startDate } = await create('a');
+    vi.setSystemTime('2026-08-01T12:00:00-07:00');
+    await complete(id);
+    await call('POST', `/${id}/archive`);
+    const res = await call('POST', `/${id}/unarchive`);
+    expect(res.body.startDate).toBe(startDate);
+    expect(await todayTitles()).toEqual(['a✓']);
+  });
+
   it('archiving twice keeps the first time', async () => {
     const { id } = await create('a');
     const first = await call('POST', `/${id}/archive`);
@@ -322,6 +352,15 @@ describe('listing', () => {
     await call('POST', `/${id}/archive`);
     expect(await manageTitles()).toEqual(['b']);
     expect(await manageTitles('?includeArchived=true')).toEqual(['a', 'b']);
+  });
+
+  it('17.1 lists tasks that are not due, and 17.6 a finished one-off as archived', async () => {
+    await create('monthly', { kind: 'monthly', day: 15 });
+    const { id } = await create('once', { kind: 'once' });
+    await complete(id);
+    expect(await todayTitles()).toEqual(['once✓']);
+    expect(await manageTitles()).toEqual(['monthly']);
+    expect(await manageTitles('?includeArchived=true')).toEqual(['monthly', 'once']);
   });
 
   it('11.1 keeps the order when every sortOrder ties', async () => {
@@ -355,6 +394,7 @@ describe('errors', () => {
     ['DELETE', `/${unknown}/complete`, undefined],
     ['PATCH', `/${unknown}`, { title: 'x' }],
     ['POST', '/not-a-uuid/archive', undefined],
+    ['POST', `/${unknown}/unarchive`, undefined],
   ])('%s %s is a 404', async (method, path, body) => {
     expect((await call(method, path, body)).status).toBe(404);
   });

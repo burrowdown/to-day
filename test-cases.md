@@ -524,6 +524,9 @@ Its whole reason for existing is showing what today's list can't, so the cases a
 | --- | --- | --- |
 | 17.9 | Every row | Shows a human-readable frequency from `describeFrequency` — the section 16 function, not a second implementation |
 | 17.10 | Unarchive from Manage | The task returns to today's list if its schedule says it's due |
+| 17.10b | Unarchive a one-off completed last week | Back on today's list, still to do; the old completion is kept |
+| 17.10c | Unarchive a one-off completed today | The same as unchecking it: today's completion is removed, and it's still to do |
+| 17.10d | Unarchive a daily task completed today | Still shown complete today |
 | 17.11 | Any row | No checkbox is rendered anywhere on this screen |
 | 17.12 | Grouping | By category, and consistent with which tab each task appears in |
 

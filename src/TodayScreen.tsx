@@ -1,11 +1,11 @@
 import { useMutationState } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'wouter';
-import { TABS } from './categories.ts';
+import { MANAGE_PATH, TABS } from './categories.ts';
 import { describeFrequency } from './describe-frequency.ts';
+import { EditTask } from './EditTask.tsx';
 import { Sheet } from './Sheet.tsx';
 import { SignOut } from './SignOut.tsx';
-import { TaskActions } from './TaskActions.tsx';
 import { TaskForm } from './TaskForm.tsx';
 import { TaskRow } from './TaskRow.tsx';
 import {
@@ -24,8 +24,6 @@ type Props = { today: Today; tab: (typeof TABS)[number]; refreshFailed: boolean 
 
 export function TodayScreen({ today, tab, refreshFailed }: Props) {
   const [adding, setAdding] = useState(false);
-  // The task as it was when tapped, so a refresh can't close the sheet or change
-  // it halfway through an edit.
   const [editing, setEditing] = useState<TodayItem | null>(null);
   const [message, setMessage] = useState('');
 
@@ -49,16 +47,21 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
     <main>
       <header className={styles.header}>
         <h1>to-day</h1>
-        <button
-          className="button"
-          type="button"
-          onClick={() => {
-            setMessage('');
-            setAdding(true);
-          }}
-        >
-          Add
-        </button>
+        <div className={styles.actions}>
+          <Link href={MANAGE_PATH} className="button">
+            Manage
+          </Link>
+          <button
+            className="button"
+            type="button"
+            onClick={() => {
+              setMessage('');
+              setAdding(true);
+            }}
+          >
+            Add
+          </button>
+        </div>
       </header>
 
       <nav className={styles.tabs} aria-label="Categories">
@@ -109,20 +112,14 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
       )}
 
       {editing && (
-        <Sheet title="Edit task" onClose={() => setEditing(null)}>
-          <TaskForm
-            category={editing.category}
-            task={editing}
-            onCancel={() => setEditing(null)}
-            onSaved={(task) =>
-              finish(`Saved “${task.title}”: ${describeFrequency(task.frequency)}`)
-            }
-          />
-          {/* An archived task is only here because it was completed today. */}
-          {!editing.archivedAt && (
-            <TaskActions task={editing} logicalDate={today.logicalDate} onDone={finish} />
-          )}
-        </Sheet>
+        <EditTask
+          task={editing}
+          logicalDate={today.logicalDate}
+          // An archived task is only here because it was completed today.
+          hideActions={editing.archivedAt !== null}
+          onDone={finish}
+          onClose={() => setEditing(null)}
+        />
       )}
     </main>
   );

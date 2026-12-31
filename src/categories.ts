@@ -12,3 +12,5 @@ export const TABS: { path: string; label: string; category: Category | null }[] 
   { path: '/', label: 'All', category: null },
   ...CATEGORIES.map(({ value, label }) => ({ path: `/${value}`, label, category: value })),
 ];
+
+export const MANAGE_PATH = '/manage';

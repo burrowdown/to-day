@@ -328,7 +328,9 @@ Mobile first, no animation. Assume one thumb.
 
 Today's list only shows what's due today, which means without a second surface a monthly task is editable one day in thirty, a deferred task can never be un-deferred, and an archived task can never come back. Manage is that surface.
 
-A separate screen, reached from a header button, listing **every** task grouped by category — due or not, deferred, archived. Each row shows its title and a human-readable frequency, and opens the same edit sheet as the main list. Deferred tasks show their return date; archived tasks are in a collapsed section at the bottom with an unarchive action.
+A separate screen, reached from a header button, listing **every** task grouped by category — due or not, deferred, archived. Each row shows its title and a human-readable frequency, and opens the same edit sheet as the main list. Deferred tasks show their return date; archived tasks are in a collapsed section at the bottom, most recently archived first, with an unarchive action in the edit sheet.
+
+Unarchiving a one-off means doing it again, so it also moves `startDate` to today, for the same reason as in "The edit sheet". If it was completed today, that completion is removed, exactly as if it had been unchecked.
 
 No checkboxes here. Completing things happens on today's list; this screen is for maintenance, and mixing the two is how you tap the wrong thing.
 

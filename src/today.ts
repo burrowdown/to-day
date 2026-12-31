@@ -2,17 +2,12 @@ import { mutationOptions, queryOptions, type QueryClient } from '@tanstack/react
 import type { ListItem } from '../server/due.ts';
 import { request } from './api.ts';
 import type { Category } from './categories.ts';
+import { tasksKey, type TaskItem } from './tasks.ts';
 
-export type TodayItem = Pick<
-  ListItem,
-  'id' | 'title' | 'category' | 'frequency' | 'deferredUntil' | 'completedToday'
-> & {
-  // A Date on the server, but text by the time it gets here.
-  archivedAt: string | null;
-};
+export type TodayItem = TaskItem & Pick<ListItem, 'completedToday'>;
 export type Today = { logicalDate: string; items: TodayItem[] };
 
-const queryKey = ['today'];
+const queryKey = [...tasksKey, 'today'];
 
 // The held order lives in this query's cached data, so it survives the list
 // unmounting. gcTime keeps it there until the browser tab is closed or reloaded.

@@ -3,30 +3,33 @@ import { useState, type FormEvent } from 'react';
 import { request } from './api.ts';
 import controls from './controls.module.css';
 import { describeDate } from './describe-frequency.ts';
+import { currentDeferral } from './manage.ts';
 import styles from './TaskActions.module.css';
-import { todayQuery, type TodayItem } from './today.ts';
+import { refreshTasks, type TaskItem } from './tasks.ts';
 
-type Action = { path: 'defer' | 'archive'; body?: { deferredUntil: string | null }; done: string };
+type Action = {
+  path: 'defer' | 'archive' | 'unarchive';
+  body?: { deferredUntil: string | null };
+  done: string;
+};
 
 type Props = {
-  task: TodayItem;
+  task: TaskItem;
   logicalDate: string;
   /** Called with a sentence saying what happened. */
   onDone: (message: string) => void;
 };
 
-/** Defer and archive. Each saves straight away, separately from the form's fields. */
+/** Defer and archive, or unarchive. Each saves straight away, separately from the form's fields. */
 export function TaskActions({ task, logicalDate, onDone }: Props) {
   const queryClient = useQueryClient();
-  // A deferral that has passed is the same as none.
-  const deferredUntil =
-    task.deferredUntil && task.deferredUntil > logicalDate ? task.deferredUntil : null;
+  const deferredUntil = currentDeferral(task, logicalDate);
   const [date, setDate] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
   const save = useMutation({
     mutationFn: ({ path, body }: Action) => request('POST', `/tasks/${task.id}/${path}`, body),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: todayQuery.queryKey }),
+    onSuccess: () => refreshTasks(queryClient),
   });
   const run = (action: Action) => {
     setSubmitted(false);
@@ -46,6 +49,26 @@ export function TaskActions({ task, logicalDate, onDone }: Props) {
       body: { deferredUntil: date },
       done: `Deferred “${task.title}” until ${describeDate(date)}`,
     });
+  }
+
+  const error = save.isError && 'Couldn’t save that. Try again.';
+
+  if (task.archivedAt) {
+    return (
+      <section className={styles.actions} aria-label="Unarchive">
+        <button
+          className="button"
+          type="button"
+          disabled={save.isPending}
+          onClick={() => run({ path: 'unarchive', done: `Unarchived “${task.title}”` })}
+        >
+          Unarchive
+        </button>
+        <p role="status" className="bad">
+          {error}
+        </p>
+      </section>
+    );
   }
 
   return (
@@ -100,7 +123,7 @@ export function TaskActions({ task, logicalDate, onDone }: Props) {
 
       <p role="status" className="bad">
         {submitted && !validDate && 'Pick a date after today.'}
-        {save.isError && 'Couldn’t save that. Try again.'}
+        {error}
       </p>
     </section>
   );

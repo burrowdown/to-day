@@ -121,7 +121,31 @@ tasksRouter.post('/:id/archive', async (req, res) => {
 });
 
 tasksRouter.post('/:id/unarchive', async (req, res) => {
-  await updateTask(req.params.id, { archivedAt: null }, res);
+  const { id } = req.params;
+  const db = getDb();
+  const date = today();
+  // One completion finishes a one-off, so bringing one back means it's to be done
+  // again: today's completion goes, and it starts today to outrank any earlier one.
+  const [, [task]] = await db.batch([
+    db
+      .delete(completions)
+      .where(
+        and(
+          completedOn(id, date),
+          exists(db.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.id, id), isOnce))),
+        ),
+      ),
+    db
+      .update(tasks)
+      .set({
+        archivedAt: null,
+        startDate: sql`case when ${isOnce} then greatest(${tasks.startDate}, ${date}::date) else ${tasks.startDate} end`,
+      })
+      .where(eq(tasks.id, id))
+      .returning(),
+  ]);
+  if (task) res.json(task);
+  else notFound(res);
 });
 
 tasksRouter.post('/:id/defer', async (req, res) => {
