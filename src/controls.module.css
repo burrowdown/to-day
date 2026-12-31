@@ -8,9 +8,15 @@
   border: 0;
 }
 
+/* A label around its own field, where the text is the label. */
+label.group {
+  font-weight: 500;
+}
+
 .group > legend {
   padding: 0;
   margin-bottom: 0.25rem;
+  font-weight: 500;
 }
 
 /* At least 16px, or iOS zooms the page when the field is focused. */
@@ -20,11 +26,12 @@
   min-height: 44px;
   padding: 0 0.75rem;
   border: 1px solid var(--muted);
-  border-radius: 8px;
+  border-radius: var(--radius);
   background: var(--bg);
   color: inherit;
   font: inherit;
   font-size: 1rem;
+  font-weight: 400;
 }
 
 /* A radio or checkbox. The real input covers the label, invisibly, so taps and
@@ -36,8 +43,9 @@
   justify-content: center;
   min-width: 44px;
   min-height: 44px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 1px solid var(--button);
+  border-radius: var(--radius);
+  background: var(--button);
   white-space: nowrap;
 }
 
@@ -52,9 +60,9 @@
 }
 
 .chip:has(:checked) {
-  border-color: var(--fg);
-  background: var(--fg);
-  color: var(--bg);
+  border-color: var(--tone);
+  background: var(--tone);
+  color: var(--on-tone);
 }
 
 .chip:has(:focus-visible) {

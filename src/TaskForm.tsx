@@ -20,8 +20,8 @@ const MISSING_FREQUENCY: Record<Frequency['kind'], string> = {
 };
 
 type Props = {
-  /** Selected to begin with: the category of the tab the form was opened from. */
-  category: Category | null;
+  /** Selected to begin with. */
+  category: Category;
   /** The task to edit. Without one, the form adds a new task. */
   task?: TaskItem;
   onSaved: (task: TaskFields) => void;
@@ -48,7 +48,6 @@ export function TaskForm({ category: initialCategory, task, onSaved, onCancel }:
   // Worked out on every render, so a message goes away once it's dealt with.
   let problem: string | null = null;
   if (!title.trim()) problem = 'Enter a title.';
-  else if (!category) problem = 'Pick a category.';
   else if (!frequency) problem = MISSING_FREQUENCY[draft.kind];
   const shownProblem = submitted ? problem : null;
 
@@ -57,7 +56,7 @@ export function TaskForm({ category: initialCategory, task, onSaved, onCancel }:
     if (save.isPending) return;
     save.reset();
     setSubmitted(true);
-    if (category && frequency && !problem) {
+    if (frequency && !problem) {
       // Passed here so it's skipped if the form was closed in the meantime.
       // Otherwise it could close a different task's sheet.
       save.mutate({ title, category, frequency }, { onSuccess: onSaved });
@@ -83,7 +82,7 @@ export function TaskForm({ category: initialCategory, task, onSaved, onCancel }:
         <legend>Category</legend>
         <div className={styles.categories}>
           {CATEGORIES.map(({ value, label }) => (
-            <label key={value} className={controls.chip}>
+            <label key={value} className={controls.chip} data-category={value}>
               <input
                 type="radio"
                 name="category"
@@ -99,7 +98,7 @@ export function TaskForm({ category: initialCategory, task, onSaved, onCancel }:
       <FrequencyPicker draft={draft} onChange={setDraft} />
 
       <div className={styles.actions}>
-        <button className="button" type="submit" disabled={save.isPending}>
+        <button className="button primary" type="submit" disabled={save.isPending}>
           {task ? 'Save' : 'Add task'}
         </button>
         <button className="button" type="button" onClick={onCancel}>

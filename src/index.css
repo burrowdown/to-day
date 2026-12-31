@@ -1,21 +1,82 @@
+/* Latin only, all weights from 400 to 700. Served by us, not Google Fonts. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  src: url("./fonts/bricolage-grotesque-latin.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* --tone is the strong color of whatever this is part of, --on-tone is text on
+   top of it, and --tint is a background for ordinary text. They start out
+   neutral, and data-category switches them for everything inside. */
 :root {
-  --fg: #1a1a1a;
-  --muted: #6b6b6b;
-  --bg: #fdfdfc;
-  --line: #e4e4e1;
+  --fg: #1c1c1e;
+  --muted: #5c5c63;
+  --bg: #f6f6f4;
+  --line: #d9d9d6;
+  /* Buttons and choices that aren't the main or selected one. */
+  --button: #e3e3e0;
   --bad: #b3261e;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+
+  --accent: #2b2b2f;
+  --body: #3c7414;
+  --body-tint: #ffffff;
+  --brain: #0a6a96;
+  --brain-tint: #ffffff;
+  --fun: #8f5c00;
+  --fun-tint: #ffffff;
+
+  /* Every corner, except the round weekday buttons. */
+  --radius: 3px;
+
+  --tone: var(--accent);
+  --on-tone: #ffffff;
+
+  color-scheme: light dark;
+  font-family:
+    "Bricolage Grotesque",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    system-ui,
+    sans-serif;
   line-height: 1.5;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --fg: #ececec;
-    --muted: #9a9a9a;
-    --bg: #161615;
-    --line: #2e2e2c;
-    --bad: #f87171;
+    --fg: #f2f2f0;
+    --muted: #a8a8ad;
+    --bg: #171719;
+    --line: #3a3a3e;
+    --button: #343438;
+    --bad: #ff8a80;
+
+    --accent: #f2f2f0;
+    --body: #95d95f;
+    --body-tint: #232326;
+    --brain: #5cc8f5;
+    --brain-tint: #232326;
+    --fun: #ffc940;
+    --fun-tint: #232326;
+
+    --on-tone: #171719;
   }
+}
+
+[data-category="body"] {
+  --tone: var(--body);
+  --tint: var(--body-tint);
+}
+
+[data-category="brain"] {
+  --tone: var(--brain);
+  --tint: var(--brain-tint);
+}
+
+[data-category="fun"] {
+  --tone: var(--fun);
+  --tint: var(--fun-tint);
 }
 
 * {
@@ -38,9 +99,10 @@ main {
 }
 
 h1 {
-  font-size: 1.5rem;
+  font-size: 2rem;
+  line-height: 1.2;
   margin: 0 0 1.5rem;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .signed-out {
@@ -56,13 +118,24 @@ h1 {
   align-items: center;
   min-height: 44px;
   padding: 0 1.25rem;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: transparent;
+  border: 1px solid var(--button);
+  border-radius: var(--radius);
+  background: var(--button);
   color: inherit;
   font: inherit;
+  font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-tone);
+}
+
+.button:disabled {
+  opacity: 0.5;
 }
 
 .bad {

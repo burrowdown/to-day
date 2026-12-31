@@ -18,7 +18,7 @@ export function ManageScreen() {
   const list = (tasks: TaskItem[]) => (
     <ul className={styles.list}>
       {tasks.map((task) => (
-        <li key={task.id}>
+        <li key={task.id} data-category={task.category}>
           <TaskButton
             task={task}
             // Being archived already says it's hidden.
@@ -56,7 +56,7 @@ export function ManageScreen() {
 
       {data && groups.length === 0 && <p>No tasks.</p>}
       {groups.map((group) => (
-        <section key={group.label}>
+        <section key={group.category} data-category={group.category}>
           <h2 className={styles.heading}>{group.label}</h2>
           {list(group.tasks)}
         </section>

@@ -13,6 +13,7 @@ export const manageQuery = queryOptions({
 export function manageState(tasks: TaskItem[]) {
   const live = tasks.filter((task) => !task.archivedAt);
   const groups = CATEGORIES.map(({ value, label }) => ({
+    category: value,
     label,
     tasks: live.filter((task) => task.category === value),
   })).filter((group) => group.tasks.length > 0);

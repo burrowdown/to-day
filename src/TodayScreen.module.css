@@ -1,3 +1,16 @@
+/* At least as tall as the screen, so the footer sits at the bottom of a short
+   list and after the end of a long one. */
+.screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
+.footer {
+  margin-top: auto;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -17,8 +30,8 @@
 .tabs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
   margin-bottom: 1rem;
-  border-bottom: 1px solid var(--line);
 }
 
 .tabs a {
@@ -26,14 +39,15 @@
   align-items: center;
   justify-content: center;
   min-height: 44px;
-  border-bottom: 2px solid transparent;
-  color: var(--muted);
+  border-radius: var(--radius);
+  color: var(--tone);
+  font-weight: 600;
   text-decoration: none;
 }
 
 .tabs a[aria-current] {
-  border-color: var(--fg);
-  color: var(--fg);
+  background: var(--tone);
+  color: var(--on-tone);
 }
 
 .status:empty {

@@ -44,7 +44,7 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
   const { items, allDone } = tabState(withToggles(today.items, toggles), tab.category);
 
   return (
-    <main>
+    <main className={styles.screen}>
       <header className={styles.header}>
         <h1>to-day</h1>
         <div className={styles.actions}>
@@ -52,7 +52,7 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
             Manage
           </Link>
           <button
-            className="button"
+            className="button primary"
             type="button"
             onClick={() => {
               setMessage('');
@@ -65,8 +65,14 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
       </header>
 
       <nav className={styles.tabs} aria-label="Categories">
-        {TABS.map(({ path, label }) => (
-          <Link key={path} href={path} replace aria-current={path === tab.path ? 'page' : undefined}>
+        {TABS.map(({ path, label, category }) => (
+          <Link
+            key={path}
+            href={path}
+            replace
+            data-category={category}
+            aria-current={path === tab.path ? 'page' : undefined}
+          >
             {label}
           </Link>
         ))}
@@ -97,12 +103,14 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
         ))}
       </ul>
 
-      <SignOut />
+      <footer className={styles.footer}>
+        <SignOut />
+      </footer>
 
       {adding && (
         <Sheet title="Add a task" focusField onClose={() => setAdding(false)}>
           <TaskForm
-            category={tab.category}
+            category={tab.category ?? 'brain'}
             onCancel={() => setAdding(false)}
             onSaved={(task) =>
               finish(`Added “${task.title}”: ${describeFrequency(task.frequency)}`)

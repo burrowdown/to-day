@@ -9,7 +9,7 @@ export function TaskRow({ task, logicalDate, failed, onEdit }: Props) {
   const toggle = useMutation(toggleOptions(useQueryClient(), task.id));
 
   return (
-    <li className={styles.row}>
+    <li className={styles.card} data-category={task.category}>
       <label className={styles.check}>
         <input
           type="checkbox"

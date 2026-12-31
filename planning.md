@@ -6,7 +6,7 @@ A personal daily checklist app. Single user (me), mobile first, no animation, no
 
 - Open it on my phone, see exactly what I should do today, check things off.
 - Tasks recur on flexible schedules; anything I miss rolls over instead of disappearing.
-- Four tabs: All, Body, Brain, Fun.
+- Four tabs: All, Brain, Body, Fun.
 
 ## Non-goals (v1)
 
@@ -320,9 +320,17 @@ Mobile first, no animation. Assume one thumb.
 
 ### Layout
 
-- Four tabs across the top: All, Body, Brain, Fun. Tab state lives in the URL so refresh keeps my place.
+- Four tabs across the top: All, Brain, Body, Fun. Tab state lives in the URL so refresh keeps my place.
 - Below that, a flat checklist. No nesting or indentation.
 - A single add button, and a header button through to Manage.
+
+### Colors and type
+
+- Each category has a color: Brain blue, Body green, Fun yellow. Its tab, checkboxes, Manage heading and chip in the form all use it. Everything else is neutral: charcoal or off-white, with the main buttons and the All tab in the opposite shade.
+- Red is only for errors. No task or category uses it.
+- Task cards are neutral too. Tinting them by category looked muddy in dark mode. A checked-off card loses its fill, so what's left to do stands out.
+- Every color has a light and a dark value, following the phone's setting. They're all in `src/index.css` (the other palettes tried are in [palettes.md](./palettes.md)), and `data-category` on an element switches the color for everything inside it.
+- The font is Bricolage Grotesque, served from `src/fonts/` rather than Google Fonts, so opening the app contacts nobody else. Latin characters only; anything else falls back to the system font.
 
 ### The Manage screen
 
@@ -390,7 +398,7 @@ Once   Every N days   Weekly   Monthly   Yearly
 [ control for the selected kind ]
 ```
 
-New tasks default to **Once**, which has no control at all — so the create form opens as just a title field and a category, and capturing a one-off thought costs zero extra taps. Recurrence is a deliberate act.
+New tasks default to **Once**, which has no control at all — so the create form opens as just a title field and a category (the current tab's, or Brain from All), and capturing a one-off thought costs zero extra taps. Recurrence is a deliberate act.
 
 | Kind | Control |
 | --- | --- |
@@ -497,6 +505,7 @@ Written down so they're choices rather than oversights.
 - "Session" in "holds its position for the rest of the session" means **until the tab is closed**, not until the next reload. A hard reload necessarily wipes in-memory React state regardless of definition — you can't hold sort order across that. What this actually settles is the softer case: navigating to Manage and back, or the tab backgrounding and returning via `visibilitychange`, must not reset the order either, since the tab was never closed. Implication for implementation: the held order has to live somewhere that survives the checklist component unmounting (app-level state, not local component state), not just be an artifact of the component never having remounted.
 - No `updatedAt` column. Nothing reads it: sorting uses `createdAt`, and history lives in `completions`.
 - `GET /api/tasks/today` returns `{ logicalDate, items: ListItem[] }`, where `ListItem = Task & { completedToday: boolean }`. `lastCompletedOn` stays on the server; only the due engine needs it.
+- One color per category, red only for errors, and Bricolage Grotesque served by the app.
 - wouter for routing, TanStack Query for client data, CSS Modules for styling. See Dependencies.
 
 ### Why `startDate` is a Postgres `date`, not `text`
