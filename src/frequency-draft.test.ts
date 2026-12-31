@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { frequencySchema } from '../server/frequency.ts';
-import { draftToFrequency, newDraft, stepDays, type FrequencyDraft } from './frequency-draft.ts';
+import { frequencySchema, type Frequency } from '../server/frequency.ts';
+import { draftToFrequency, frequencyToDraft, newDraft, stepDays, type FrequencyDraft } from './frequency-draft.ts';
 
 const convert = (draft: Partial<FrequencyDraft>) => draftToFrequency({ ...newDraft, ...draft });
 
@@ -31,6 +31,23 @@ describe('draftToFrequency', () => {
     { kind: 'annually' },
   ])('is null while incomplete: %o', (draft) => {
     expect(convert(draft)).toBeNull();
+  });
+});
+
+describe('frequencyToDraft', () => {
+  it.each<Frequency>([
+    { kind: 'once' },
+    { kind: 'everyNDays', n: 17 },
+    { kind: 'weekly', days: [0, 6] },
+    { kind: 'monthly', day: 31 },
+    { kind: 'annually', month: 2, day: 29 },
+    { kind: 'annually', month: 11, day: 5 },
+  ])('opens %o in the picker without changing it', (frequency) => {
+    expect(draftToFrequency(frequencyToDraft(frequency))).toEqual(frequency);
+  });
+
+  it('uses the format and a leap year the date input needs', () => {
+    expect(frequencyToDraft({ kind: 'annually', month: 2, day: 9 }).date).toBe('2028-02-09');
   });
 });
 

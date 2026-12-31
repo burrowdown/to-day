@@ -17,4 +17,6 @@
 .sheet h2 {
   margin: 0 0 1.5rem;
   font-size: 1.5rem;
+  /* Focused when the sheet opens, but not something to interact with. */
+  outline: 0;
 }

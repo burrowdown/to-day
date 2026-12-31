@@ -5,7 +5,8 @@ import { TABS } from './categories.ts';
 import { describeFrequency } from './describe-frequency.ts';
 import { Sheet } from './Sheet.tsx';
 import { SignOut } from './SignOut.tsx';
-import { TaskForm, type NewTask } from './TaskForm.tsx';
+import { TaskActions } from './TaskActions.tsx';
+import { TaskForm } from './TaskForm.tsx';
 import { TaskRow } from './TaskRow.tsx';
 import {
   hasFailed,
@@ -14,6 +15,7 @@ import {
   toggleKey,
   withToggles,
   type Today,
+  type TodayItem,
   type ToggleState,
 } from './today.ts';
 import styles from './TodayScreen.module.css';
@@ -22,7 +24,16 @@ type Props = { today: Today; tab: (typeof TABS)[number]; refreshFailed: boolean 
 
 export function TodayScreen({ today, tab, refreshFailed }: Props) {
   const [adding, setAdding] = useState(false);
-  const [added, setAdded] = useState<NewTask | null>(null);
+  // The task as it was when tapped, so a refresh can't close the sheet or change
+  // it halfway through an edit.
+  const [editing, setEditing] = useState<TodayItem | null>(null);
+  const [message, setMessage] = useState('');
+
+  function finish(message: string) {
+    setMessage(message);
+    setAdding(false);
+    setEditing(null);
+  }
 
   // Read from the shared cache, not from each row, so a tap that's still being
   // saved looks the same after switching tabs.
@@ -42,7 +53,7 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
           className="button"
           type="button"
           onClick={() => {
-            setAdded(null);
+            setMessage('');
             setAdding(true);
           }}
         >
@@ -61,9 +72,9 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
       {refreshFailed && (
         <p className="bad">Couldn&apos;t refresh, so this list may be out of date.</p>
       )}
-      {/* Named because it may not be in this tab, or due today at all. */}
+      {/* Names the task because it may not be in this tab, or due today at all. */}
       <p role="status" className={styles.status}>
-        {added && `Added “${added.title}”: ${describeFrequency(added.frequency)}`}
+        {message}
       </p>
 
       {allDone && <p>All done.</p>}
@@ -75,6 +86,10 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
             task={task}
             logicalDate={today.logicalDate}
             failed={hasFailed(toggles.get(task.id), today.logicalDate)}
+            onEdit={() => {
+              setMessage('');
+              setEditing(task);
+            }}
           />
         ))}
       </ul>
@@ -82,15 +97,31 @@ export function TodayScreen({ today, tab, refreshFailed }: Props) {
       <SignOut />
 
       {adding && (
-        <Sheet title="Add a task" onClose={() => setAdding(false)}>
+        <Sheet title="Add a task" focusField onClose={() => setAdding(false)}>
           <TaskForm
             category={tab.category}
             onCancel={() => setAdding(false)}
-            onAdded={(task) => {
-              setAdded(task);
-              setAdding(false);
-            }}
+            onSaved={(task) =>
+              finish(`Added “${task.title}”: ${describeFrequency(task.frequency)}`)
+            }
           />
+        </Sheet>
+      )}
+
+      {editing && (
+        <Sheet title="Edit task" onClose={() => setEditing(null)}>
+          <TaskForm
+            category={editing.category}
+            task={editing}
+            onCancel={() => setEditing(null)}
+            onSaved={(task) =>
+              finish(`Saved “${task.title}”: ${describeFrequency(task.frequency)}`)
+            }
+          />
+          {/* An archived task is only here because it was completed today. */}
+          {!editing.archivedAt && (
+            <TaskActions task={editing} logicalDate={today.logicalDate} onDone={finish} />
+          )}
         </Sheet>
       )}
     </main>

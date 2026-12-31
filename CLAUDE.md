@@ -48,7 +48,7 @@ TypeScript, React, Vite, Express 5, Vitest, PGlite (tests only). Chosen but not 
 
 **Data**
 - Tasks are archived, never hard-deleted. Unchecking a task does delete that day's completion row.
-- Completing a `once` task sets `archivedAt`; unchecking it clears `archivedAt`.
+- Completing a `once` task sets `archivedAt`; unchecking it clears `archivedAt`. Changing a task to or from `once` can also change `startDate` and `archivedAt` (`scheduleChange` in `server/tasks.ts`).
 - Completions are unique on `(taskId, completedOn)`, and completing is idempotent.
 - Migrations are run by hand by the user. Never apply them yourself or add them to the build.
 

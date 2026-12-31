@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Frequency } from '../server/frequency.ts';
-import { describeFrequency } from './describe-frequency.ts';
+import { describeDate, describeFrequency } from './describe-frequency.ts';
 
 const weekly = (...days: number[]): Frequency => ({ kind: 'weekly', days });
 const monthly = (day: number): Frequency => ({ kind: 'monthly', day });
@@ -35,4 +35,9 @@ describe('describeFrequency', () => {
   ])('%s', (_id, frequency, expected) => {
     expect(describeFrequency(frequency)).toBe(expected);
   });
+});
+
+it('describeDate writes a logical date out in full', () => {
+  expect(describeDate('2027-01-03')).toBe('January 3, 2027');
+  expect(describeDate('2026-12-31')).toBe('December 31, 2026');
 });

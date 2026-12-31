@@ -241,6 +241,55 @@ describe('editing', () => {
     expect(await completedDates(task.id)).toEqual(['2026-07-31']);
   });
 
+  it('12.8 a one-off completed today comes out of the archive when it starts repeating', async () => {
+    const { id } = await create('a', { kind: 'once' });
+    await complete(id);
+    await call('PATCH', `/${id}`, { frequency: { kind: 'everyNDays', n: 1 } });
+    expect(await isArchived(id)).toBe(false);
+    expect(await todayTitles()).toEqual(['a✓']);
+    vi.setSystemTime('2026-08-01T12:00:00-07:00');
+    expect(await todayTitles()).toEqual(['a']);
+  });
+
+  it('12.9 a repeating task completed before becomes a one-off that is still to do', async () => {
+    const { id } = await create('a');
+    await complete(id);
+    vi.setSystemTime('2026-08-01T12:00:00-07:00');
+    await call('PATCH', `/${id}`, { frequency: { kind: 'once' } });
+    expect(await isArchived(id)).toBe(false);
+    expect(await todayTitles()).toEqual(['a']);
+    await complete(id);
+    vi.setSystemTime('2026-08-02T12:00:00-07:00');
+    expect(await todayTitles()).toEqual([]);
+  });
+
+  it('12.10 a repeating task completed today becomes a finished one-off', async () => {
+    const { id } = await create('a');
+    // So that startDate and today differ.
+    vi.setSystemTime('2026-08-01T12:00:00-07:00');
+    await complete(id);
+    await call('PATCH', `/${id}`, { frequency: { kind: 'once' } });
+    expect(await isArchived(id)).toBe(true);
+    expect(await todayTitles()).toEqual(['a✓']);
+    await uncheck(id);
+    expect(await isArchived(id)).toBe(false);
+    expect(await todayTitles()).toEqual(['a']);
+  });
+
+  it('12.11 changing the schedule of an archived one-off leaves it archived', async () => {
+    const { id } = await create('a', { kind: 'once' });
+    await call('POST', `/${id}/archive`);
+    await call('PATCH', `/${id}`, { frequency: { kind: 'everyNDays', n: 1 } });
+    expect(await isArchived(id)).toBe(true);
+  });
+
+  it('saving a one-off without changing its schedule keeps its startDate', async () => {
+    const task = await create('a', { kind: 'once' });
+    vi.setSystemTime('2026-08-05T12:00:00-07:00');
+    const res = await call('PATCH', `/${task.id}`, { title: 'b', frequency: { kind: 'once' } });
+    expect(res.body).toEqual({ ...task, title: 'b' });
+  });
+
   it('defers and un-defers', async () => {
     const { id } = await create('a');
     await call('POST', `/${id}/defer`, { deferredUntil: '2026-08-05' });

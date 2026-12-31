@@ -5,8 +5,11 @@ import type { Category } from './categories.ts';
 
 export type TodayItem = Pick<
   ListItem,
-  'id' | 'title' | 'category' | 'frequency' | 'completedToday'
->;
+  'id' | 'title' | 'category' | 'frequency' | 'deferredUntil' | 'completedToday'
+> & {
+  // A Date on the server, but text by the time it gets here.
+  archivedAt: string | null;
+};
 export type Today = { logicalDate: string; items: TodayItem[] };
 
 const queryKey = ['today'];

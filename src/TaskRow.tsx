@@ -3,9 +3,9 @@ import { describeFrequency } from './describe-frequency.ts';
 import styles from './TaskRow.module.css';
 import { toggleOptions, type TodayItem } from './today.ts';
 
-type Props = { task: TodayItem; logicalDate: string; failed: boolean };
+type Props = { task: TodayItem; logicalDate: string; failed: boolean; onEdit: () => void };
 
-export function TaskRow({ task, logicalDate, failed }: Props) {
+export function TaskRow({ task, logicalDate, failed, onEdit }: Props) {
   const toggle = useMutation(toggleOptions(useQueryClient(), task.id));
 
   return (
@@ -19,8 +19,10 @@ export function TaskRow({ task, logicalDate, failed }: Props) {
         />
       </label>
       <div className={task.completedToday ? styles.completed : undefined}>
-        <div className={styles.title}>{task.title}</div>
-        <div className={styles.frequency}>{describeFrequency(task.frequency)}</div>
+        <button type="button" className={styles.edit} aria-haspopup="dialog" onClick={onEdit}>
+          <span className={styles.title}>{task.title}</span>
+          <span className={styles.frequency}>{describeFrequency(task.frequency)}</span>
+        </button>
         {failed && (
           <p role="alert" className={`bad ${styles.error}`}>
             Couldn&apos;t save that. Try again.

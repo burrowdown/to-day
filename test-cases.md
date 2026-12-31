@@ -407,6 +407,10 @@ Completion history survives edits, which means a changed schedule is immediately
 | 12.4 | Any task, `startDate` moved to a future date | Not due, regardless of history |
 | 12.5 | `everyNDays` n=3 completed 2026-07-30, changed to n=7 | Next due 2026-08-06, recalculated from the existing completion |
 | 12.7 | Editing title only | Due state and completion history unchanged |
+| 12.8 | `once` completed today (so auto-archived), changed to daily | No longer archived; still shown complete today, and due tomorrow |
+| 12.9 | Daily, completed yesterday, changed to `once` today | Due today. Without moving `startDate` to today, the old completion would count as finishing the one-off |
+| 12.10 | Daily, completed today, changed to `once` | Archived, as if completed as a one-off; gone tomorrow. Unchecking brings it back |
+| 12.11 | `once`, archived without being completed, changed to daily | Still archived |
 
 ---
 

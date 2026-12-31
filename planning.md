@@ -343,6 +343,15 @@ The state a working checklist app spends most of its time in, so it shouldn't be
 - Tapping again unchecks it (deletes today's completion row). **For a `once` task this must also clear `archivedAt`**, which completing it set. Otherwise unchecking removes it from both halves of the list union and the row vanishes mid-tap, recoverable only from Manage.
 - Tap the task title (not the checkbox) to open edit/defer/archive.
 
+### The edit sheet
+
+The add form, filled in, with defer and archive below it. Defer and archive save as soon as they're tapped, separately from the fields above, so unsaved edits to those are dropped. Archiving doesn't ask for confirmation because it can be undone from Manage. A line on the list then says what happened, since the task has often just left it. A one-off that's been checked off is already archived, so it only gets the form.
+
+**Switching to or from `once` changes more than the frequency**, because one completion finishes a one-off for good. The edit route handles it:
+
+- A task that becomes a one-off gets `startDate` set to today. Otherwise any past completion would count as finishing it, and it would vanish. If it was already completed today, it's archived.
+- A one-off completed today that starts repeating is unarchived. Otherwise it would never come back.
+
 ### When a request fails
 
 The app is online-only, on a phone, which means requests will fail sometimes — a basement, a walk, a dead spot. The dangerous version of this is an optimistic checkbox that ticks, fails to save, and leaves me believing I did something I didn't. A checklist that silently loses a check is worse than one that admits it.
